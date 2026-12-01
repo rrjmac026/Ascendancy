@@ -11,12 +11,14 @@ use App\Models\Economy\FinancialTransaction;
 use App\Models\Life\Character;
 use App\Services\Economy\TransferService;
 use App\Services\Economy\WalletService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class WalletController extends Controller
 {
-    public function show(Request $request, WalletService $wallets): JsonResponse
+    public function show(Request $request, WalletService $wallets): Response
     {
         $character = $request->user()->character()->firstOrFail();
         $wallet = $wallets->openFor($character)->load('currency');
@@ -25,20 +27,22 @@ class WalletController extends Controller
             ->orWhere('to_wallet_id', $wallet->id)
             ->latest('id')
             ->limit(25)
-            ->get();
+            ->get()
+            ->map(fn (FinancialTransaction $t) => (new TransactionResource($t))->resolve())
+            ->values();
 
-        return response()->json([
-            'wallet' => new WalletResource($wallet),
-            'transactions' => TransactionResource::collection($transactions),
+        return Inertia::render('wallet/index', [
+            'wallet' => (new WalletResource($wallet))->resolve(),
+            'transactions' => $transactions,
         ]);
     }
 
-    public function transfer(TransferRequest $request, WalletService $wallets, TransferService $transfers): JsonResponse
+    public function transfer(TransferRequest $request, WalletService $wallets, TransferService $transfers): RedirectResponse
     {
         $sender = $request->user()->character;
         $recipient = Character::where('name', $request->validated('recipient'))->firstOrFail();
 
-        $transaction = $transfers->transfer(
+        $transfers->transfer(
             from: $wallets->openFor($sender),
             to: $wallets->openFor($recipient),
             amount: (int) $request->validated('amount'),
@@ -48,6 +52,6 @@ class WalletController extends Controller
             actorCharacterId: $sender->id,
         );
 
-        return (new TransactionResource($transaction))->response()->setStatusCode(201);
+        return back()->with('status', "Sent to {$recipient->name}.");
     }
 }

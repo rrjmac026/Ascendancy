@@ -7,61 +7,57 @@ use App\Http\Resources\JobPositionResource;
 use App\Models\Life\Employment;
 use App\Models\Life\JobPosition;
 use App\Services\Life\EmploymentService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class JobController extends Controller
 {
-    public function index(Request $request, EmploymentService $employment): JsonResponse
+    public function index(Request $request, EmploymentService $employment): Response
     {
         $character = $request->user()->character()->firstOrFail();
 
-        $positions = JobPosition::with('location')->where('is_active', true)->orderBy('wage')->get();
+        $positions = JobPosition::with('location')
+            ->where('is_active', true)
+            ->orderBy('wage')
+            ->get()
+            ->map(function (JobPosition $position) use ($character, $employment) {
+                $missing = $employment->missingRequirements($character, $position);
 
-        $data = $positions->map(function (JobPosition $position) use ($character, $employment) {
-            $missing = $employment->missingRequirements($character, $position);
-
-            return array_merge((new JobPositionResource($position))->resolve(), [
-                'eligible' => $missing === [],
-                'missing_requirements' => (object) $missing,
-            ]);
-        });
-
-        return response()->json(['data' => $data]);
-    }
-
-    public function current(Request $request): JsonResponse
-    {
-        $character = $request->user()->character()->firstOrFail();
+                return array_merge((new JobPositionResource($position))->resolve(), [
+                    'eligible' => $missing === [],
+                    'missing_requirements' => (object) $missing,
+                ]);
+            })
+            ->values();
 
         $current = Employment::with('position.location')
             ->where('active_character_id', $character->id)
             ->first();
 
-        return response()->json([
-            'data' => $current ? [
+        return Inertia::render('jobs/index', [
+            'positions' => $positions,
+            'employment' => $current ? [
                 'started_at' => $current->started_at,
-                'position' => new JobPositionResource($current->position),
+                'position' => (new JobPositionResource($current->position))->resolve(),
             ] : null,
         ]);
     }
 
-    public function apply(Request $request, JobPosition $jobPosition, EmploymentService $service): JsonResponse
+    public function apply(Request $request, JobPosition $jobPosition, EmploymentService $service): RedirectResponse
     {
         $character = $request->user()->character()->firstOrFail();
-        $employment = $service->apply($character, $jobPosition);
+        $service->apply($character, $jobPosition);
 
-        return response()->json([
-            'message' => "You are now working as {$jobPosition->name}.",
-            'started_at' => $employment->started_at,
-        ], 201);
+        return back()->with('status', "You are now working as {$jobPosition->name}.");
     }
 
-    public function quit(Request $request, EmploymentService $service): JsonResponse
+    public function quit(Request $request, EmploymentService $service): RedirectResponse
     {
         $character = $request->user()->character()->firstOrFail();
         $service->quit($character);
 
-        return response()->json(['message' => 'You quit your job.']);
+        return back()->with('status', 'You quit your job.');
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\GameRuleException;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -24,4 +25,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Browser (Inertia) requests: a rejected game action becomes a flash error on the
+        // same page instead of an error screen. JSON/API requests keep their old behavior.
+        $exceptions->render(function (GameRuleException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return null;
+            }
+
+            return back()->withErrors(['game' => $e->getMessage()]);
+        });
     })->create();

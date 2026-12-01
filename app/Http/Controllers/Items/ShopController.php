@@ -5,46 +5,54 @@ namespace App\Http\Controllers\Items;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Items\BuyItemRequest;
 use App\Http\Resources\ShopResource;
-use App\Http\Resources\TransactionResource;
+use App\Http\Resources\WalletResource;
 use App\Models\Items\ItemDefinition;
 use App\Models\Items\Shop;
+use App\Services\Economy\WalletService;
 use App\Services\Items\ShopService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class ShopController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(): Response
     {
-        $shops = Shop::with(['location', 'items.definition'])->where('is_open', true)->orderBy('name')->get();
+        $shops = Shop::with(['location', 'items.definition'])
+            ->where('is_open', true)
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Shop $shop) => (new ShopResource($shop))->resolve())
+            ->values();
 
-        return response()->json(['data' => ShopResource::collection($shops)]);
+        return Inertia::render('shops/index', ['shops' => $shops]);
     }
 
-    public function show(Shop $shop): ShopResource
+    public function show(Request $request, Shop $shop, WalletService $wallets): Response
     {
-        return new ShopResource($shop->load(['location', 'items.definition']));
+        $character = $request->user()->character()->firstOrFail();
+        $wallet = $wallets->openFor($character)->load('currency');
+
+        return Inertia::render('shops/show', [
+            'shop' => (new ShopResource($shop->load(['location', 'items.definition'])))->resolve(),
+            'wallet' => (new WalletResource($wallet))->resolve(),
+        ]);
     }
 
-    public function buy(BuyItemRequest $request, Shop $shop, ShopService $service): JsonResponse
+    public function buy(BuyItemRequest $request, Shop $shop, ShopService $service): RedirectResponse
     {
         $item = ItemDefinition::where('slug', $request->validated('item'))->firstOrFail();
+        $quantity = (int) $request->validated('quantity');
 
-        $transaction = $service->buy(
+        $service->buy(
             $request->user()->character,
             $shop,
             $item,
-            (int) $request->validated('quantity'),
+            $quantity,
             $request->validated('idempotency_key'),
         );
 
-        return response()->json([
-            'purchase' => [
-                'item' => $item->slug,
-                'quantity' => $transaction->meta['quantity'],
-                'unit_price' => $transaction->meta['unit_price'],
-                'total' => $transaction->amount,
-            ],
-            'transaction' => new TransactionResource($transaction),
-        ], 201);
+        return back()->with('status', "Bought {$quantity} x {$item->name}.");
     }
 }
