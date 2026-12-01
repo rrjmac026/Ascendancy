@@ -4,6 +4,7 @@ import GameLayout from '@/layouts/game-layout';
 import { formatDateTime, formatMoney, parseMoney } from '@/lib/format';
 import { idempotencyHeaders, newIdempotencyKey } from '@/lib/idempotency';
 import type { Transaction, Wallet } from '@/types/game';
+import SceneFrame from '@/components/scene-frame';
 
 type Props = {
     wallet: Wallet;
@@ -39,7 +40,13 @@ export default function WalletPage({ wallet, transactions }: Props) {
         'mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-400';
 
     return (
-        <GameLayout title="Wallet">
+        <SceneFrame
+            title="Wallet"
+            place="wallet"
+            npc={{ name: 'Ms. Adaeze', icon: '👩‍💼' }}
+            line="Manage your in-game currency."
+        >
+
             <h1 className="text-2xl font-semibold">Wallet</h1>
 
             <div className="mt-6 grid gap-6 md:grid-cols-2">
@@ -149,6 +156,6 @@ export default function WalletPage({ wallet, transactions }: Props) {
                     </ul>
                 )}
             </section>
-        </GameLayout>
+        </SceneFrame>
     );
 }

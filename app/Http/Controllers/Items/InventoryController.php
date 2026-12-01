@@ -10,47 +10,50 @@ use App\Models\Items\ItemDefinition;
 use App\Models\Life\CharacterCooldown;
 use App\Services\Items\InventoryService;
 use App\Services\Items\ItemUseService;
-use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class InventoryController extends Controller
 {
-    public function index(Request $request, InventoryService $inventory): JsonResponse
+    public function index(Request $request, InventoryService $inventory): Response
     {
         $character = $request->user()->character()->firstOrFail();
 
         $items = InventoryItem::forOwner($character)->with('definition')->get()
             ->sortBy('definition.name')->values();
 
+        // Seconds remaining per cooldown key (only cooldowns still running).
         $cooldowns = CharacterCooldown::where('character_id', $character->id)
             ->where('expires_at', '>', now())
             ->get()
             ->mapWithKeys(fn ($c) => [$c->cooldown_key => max(0, $c->expires_at->timestamp - now()->timestamp)]);
 
-        return response()->json([
+        return Inertia::render('inventory/index', [
             'slots_used' => $items->count(),
             'slots_total' => $inventory->slotCapacity($character),
-            'items' => InventoryItemResource::collection($items),
-            'cooldowns' => (object) $cooldowns->all(), // seconds remaining per cooldown key
+            'items' => InventoryItemResource::collection($items)->resolve(),
+            'cooldowns' => (object) $cooldowns->all(), // object, so an empty set is {} and not []
         ]);
     }
 
-    public function use(ItemQuantityRequest $request, ItemDefinition $item, ItemUseService $service): JsonResponse
-    {
-        $result = $service->use($request->user()->character, $item, $request->integer('quantity', 1));
-
-        return response()->json($result);
-    }
-
-    public function discard(ItemQuantityRequest $request, ItemDefinition $item, InventoryService $inventory): JsonResponse
+    public function use(ItemQuantityRequest $request, ItemDefinition $item, ItemUseService $service): RedirectResponse
     {
         $quantity = $request->integer('quantity', 1);
-        $remaining = $inventory->remove($request->user()->character, $item, $quantity, 'discarded');
 
-        return response()->json([
-            'item' => $item->slug,
-            'discarded' => $quantity,
-            'remaining' => $remaining,
-        ]);
+        // Rule failures (cooldown, nothing to use, ...) throw GameRuleException -> red banner.
+        $service->use($request->user()->character, $item, $quantity);
+
+        return back()->with('status', "Used {$quantity} × {$item->name}.");
+    }
+
+    public function discard(ItemQuantityRequest $request, ItemDefinition $item, InventoryService $inventory): RedirectResponse
+    {
+        $quantity = $request->integer('quantity', 1);
+
+        $inventory->remove($request->user()->character, $item, $quantity, 'discarded');
+
+        return back()->with('status', "Discarded {$quantity} × {$item->name}.");
     }
 }

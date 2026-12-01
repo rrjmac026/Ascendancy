@@ -9,6 +9,8 @@ use App\Http\Controllers\Life\CharacterController;
 use App\Http\Controllers\Life\JobController;
 use App\Http\Middleware\EnsureHasCharacter;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Items\InventoryController;
+use App\Http\Controllers\Core\MenuController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -61,5 +63,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/shops/{shop:slug}/buy', [ShopController::class, 'buy'])
             ->middleware('throttle:30,1')
             ->name('shops.buy');
+        // Inventory
+        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::post('/inventory/{item:slug}/use', [InventoryController::class, 'use'])
+            ->middleware('throttle:60,1')
+            ->name('inventory.use');
+        Route::post('/inventory/{item:slug}/discard', [InventoryController::class, 'discard'])
+            ->middleware('throttle:30,1')
+            ->name('inventory.discard');
+
+        Route::get('/menu', MenuController::class)->name('menu');
     });
 });

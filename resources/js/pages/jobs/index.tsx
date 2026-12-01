@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import type { Employment, JobPosition } from '@/types/game';
+import SceneFrame from '@/components/scene-frame';
 
 type Props = {
     positions: JobPosition[];
@@ -22,7 +23,12 @@ export default function Jobs({ positions, employment }: Props) {
     }
 
     return (
-        <GameLayout title="Jobs">
+         <SceneFrame
+            title="Jobs"
+            place="jobs"
+            npc={{ name: 'Ms. Adaeze', icon: '👩‍💼' }}
+            line="Everyone starts somewhere. Pick a position and I'll set you up."
+        >
             <h1 className="text-2xl font-semibold">Jobs</h1>
 
             <section className="mt-6 rounded-xl border border-slate-800 bg-slate-900 p-6">
@@ -110,6 +116,6 @@ export default function Jobs({ positions, employment }: Props) {
                     );
                 })}
             </div>
-        </GameLayout>
+        </SceneFrame>
     );
 }

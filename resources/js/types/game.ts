@@ -88,6 +88,7 @@ export type ShopListing = {
     item: Item;
     price: number; // minor units per unit
 };
+export type InventoryEntry = { item: Item; quantity: number };
 
 export type Shop = {
     slug: string;

@@ -5,6 +5,7 @@ import { useCountdown } from '@/hooks/use-countdown';
 import GameLayout from '@/layouts/game-layout';
 import { formatDateTime, formatDuration, formatMoney } from '@/lib/format';
 import type { Activity, Character } from '@/types/game';
+import SceneFrame from '@/components/scene-frame';
 
 type Props = {
     character: Character;
@@ -84,7 +85,13 @@ export default function Activities({ character, current, recent, job, training }
     const energyPercent = Math.round((character.energy / character.max_energy) * 100);
 
     return (
-        <GameLayout title="Activities">
+        <SceneFrame
+            title="Activities"
+            place="activities"
+            npc={{ name: 'Ms. Adaeze', icon: '👩‍💼' }}
+            line="Everyone starts somewhere. Pick a position and I'll set you up."
+        >
+
             <h1 className="text-2xl font-semibold">Activities</h1>
 
             <div className="mt-4 max-w-sm">
@@ -202,6 +209,6 @@ export default function Activities({ character, current, recent, job, training }
                     )}
                 </section>
             </div>
-        </GameLayout>
+        </SceneFrame>
     );
 }
