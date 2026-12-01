@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Models\World;
+
+use App\Enums\World\LocationType;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Location extends Model
+{
+    protected $fillable = ['district_id', 'name', 'slug', 'type', 'is_open', 'meta'];
+
+    protected function casts(): array
+    {
+        return [
+            'type' => LocationType::class,
+            'is_open' => 'boolean',
+            'meta' => 'array',
+        ];
+    }
+
+    public function district(): BelongsTo
+    {
+        return $this->belongsTo(District::class);
+    }
+}

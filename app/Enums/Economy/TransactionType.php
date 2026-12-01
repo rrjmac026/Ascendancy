@@ -1,0 +1,18 @@
+<?php
+
+namespace App\Enums\Economy;
+
+enum TransactionType: string
+{
+    case Mint = 'mint';
+    case Burn = 'burn';
+    case Transfer = 'transfer';
+    case Wage = 'wage';
+    case Purchase = 'purchase';
+    case Sale = 'sale';
+    case Fee = 'fee';
+    case Tax = 'tax';
+    case Fine = 'fine';
+    case StarterGrant = 'starter_grant';
+    case AdminAdjustment = 'admin_adjustment';
+}
