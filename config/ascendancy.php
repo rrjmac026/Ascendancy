@@ -19,5 +19,22 @@ return [
             'intelligence' => 1,
             'charisma' => 1,
         ],
+        'stat_cap' => 100,
+    ],
+
+    'energy' => [
+        'max' => 100,
+        'regen_interval_seconds' => 180, // +1 energy every 3 minutes
+    ],
+
+    'activities' => [
+        'training' => [
+            'minutes' => 15,
+            'energy_cost' => 10,
+            'gain' => 1,
+        ],
+        // Max pending activities processed per scheduler run (bounded catch-up).
+        'process_batch_limit' => 500,
+        'max_attempts' => 5,
     ],
 ];

@@ -11,6 +11,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             CurrencySeeder::class,
             WorldSeeder::class,
+            JobSeeder::class,
         ]);
     }
 }

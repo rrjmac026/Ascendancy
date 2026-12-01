@@ -3,6 +3,7 @@
 namespace App\Models\Life;
 
 use App\Enums\Life\CharacterStatus;
+use App\Enums\Life\EmploymentStatus;
 use App\Models\Economy\Wallet;
 use App\Models\User;
 use App\Models\World\City;
@@ -11,15 +12,23 @@ use App\Models\World\Location;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Character extends Model
 {
-    protected $fillable = ['user_id', 'name', 'city_id', 'district_id', 'location_id', 'status'];
+    protected $fillable = [
+        'user_id', 'name', 'city_id', 'district_id', 'location_id',
+        'status', 'energy', 'energy_updated_at',
+    ];
 
     protected function casts(): array
     {
-        return ['status' => CharacterStatus::class];
+        return [
+            'status' => CharacterStatus::class,
+            'energy' => 'integer',
+            'energy_updated_at' => 'datetime',
+        ];
     }
 
     public function user(): BelongsTo
@@ -51,5 +60,15 @@ class Character extends Model
     public function wallets(): MorphMany
     {
         return $this->morphMany(Wallet::class, 'owner');
+    }
+
+    public function activeEmployment(): HasOne
+    {
+        return $this->hasOne(Employment::class)->where('status', EmploymentStatus::Active->value);
+    }
+
+    public function activities(): HasMany
+    {
+        return $this->hasMany(ScheduledActivity::class);
     }
 }

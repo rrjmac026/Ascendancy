@@ -2,10 +2,11 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Economy\WalletController;
+use App\Http\Controllers\Life\ActivityController;
 use App\Http\Controllers\Life\CharacterController;
+use App\Http\Controllers\Life\JobController;
 use App\Http\Controllers\World\CityController;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Http\Request;
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
@@ -21,4 +22,15 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/economy/wallet', [WalletController::class, 'show']);
     Route::post('/economy/transfers', [WalletController::class, 'transfer'])->middleware('throttle:30,1');
+
+    // Jobs and employment
+    Route::get('/jobs', [JobController::class, 'index']);
+    Route::get('/employment', [JobController::class, 'current']);
+    Route::post('/jobs/{jobPosition}/apply', [JobController::class, 'apply'])->middleware('throttle:20,1');
+    Route::delete('/employment', [JobController::class, 'quit']);
+
+    // Activities
+    Route::get('/activities', [ActivityController::class, 'index']);
+    Route::post('/activities/shift', [ActivityController::class, 'shift'])->middleware('throttle:30,1');
+    Route::post('/activities/training', [ActivityController::class, 'training'])->middleware('throttle:30,1');
 });
