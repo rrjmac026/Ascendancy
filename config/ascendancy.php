@@ -27,6 +27,10 @@ return [
         'regen_interval_seconds' => 180, // +1 energy every 3 minutes
     ],
 
+    'inventory' => [
+        'character_slots' => 20, // distinct item types a character can carry
+    ],
+
     'activities' => [
         'training' => [
             'minutes' => 15,

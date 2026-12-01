@@ -8,7 +8,7 @@ use Carbon\Carbon;
 
 /**
  * Energy regenerates by elapsed-time calculation: no timers, no jobs.
- * Spend inside a transaction with the character row locked.
+ * Spend/restore inside a transaction with the character row locked.
  */
 class EnergyService
 {
@@ -56,5 +56,19 @@ class EnergyService
         $character->energy = $energy - $amount;
         $character->energy_updated_at = $at;
         $character->save();
+    }
+
+    /** Adds energy (capped at max). Returns how much was actually gained. */
+    public function restore(Character $character, int $amount): int
+    {
+        [$energy, $at] = $this->snapshot($character);
+
+        $new = min($this->max(), $energy + max(0, $amount));
+
+        $character->energy = $new;
+        $character->energy_updated_at = $new >= $this->max() ? now() : $at;
+        $character->save();
+
+        return $new - $energy;
     }
 }

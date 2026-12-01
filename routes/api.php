@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Economy\WalletController;
+use App\Http\Controllers\Items\InventoryController;
+use App\Http\Controllers\Items\ShopController;
 use App\Http\Controllers\Life\ActivityController;
 use App\Http\Controllers\Life\CharacterController;
 use App\Http\Controllers\Life\JobController;
@@ -33,4 +35,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/activities', [ActivityController::class, 'index']);
     Route::post('/activities/shift', [ActivityController::class, 'shift'])->middleware('throttle:30,1');
     Route::post('/activities/training', [ActivityController::class, 'training'])->middleware('throttle:30,1');
+
+    // Shops
+    Route::get('/shops', [ShopController::class, 'index']);
+    Route::get('/shops/{shop:slug}', [ShopController::class, 'show']);
+    Route::post('/shops/{shop:slug}/buy', [ShopController::class, 'buy'])->middleware('throttle:30,1');
+
+    // Inventory
+    Route::get('/inventory', [InventoryController::class, 'index']);
+    Route::post('/inventory/{item:slug}/use', [InventoryController::class, 'use'])->middleware('throttle:60,1');
+    Route::post('/inventory/{item:slug}/discard', [InventoryController::class, 'discard'])->middleware('throttle:30,1');
 });

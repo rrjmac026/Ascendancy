@@ -12,6 +12,8 @@ class DatabaseSeeder extends Seeder
             CurrencySeeder::class,
             WorldSeeder::class,
             JobSeeder::class,
+            ItemSeeder::class,
+            ShopSeeder::class,
         ]);
     }
 }
