@@ -41,4 +41,8 @@ return [
         'process_batch_limit' => 500,
         'max_attempts' => 5,
     ],
+    
+    'factions' => [
+        'founding_cost' => 500_000, // minor units (5,000.00 ASD)
+    ],
 ];

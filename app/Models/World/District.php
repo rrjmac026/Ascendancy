@@ -8,7 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class District extends Model
 {
-    protected $fillable = ['city_id', 'name', 'slug', 'description'];
+    protected $fillable = ['city_id', 'name', 'slug', 'description', 'map_x', 'map_y', 'map_radius'];
+
+    protected function casts(): array
+    {
+        return ['map_x' => 'float', 'map_y' => 'float', 'map_radius' => 'float'];
+    }
 
     public function city(): BelongsTo
     {

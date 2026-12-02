@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use App\Models\Life\Character;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use App\Models\Organizations\Faction;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -30,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'character' => Character::class,
             // 'business' => ..., 'faction' => ... added in later steps
+            'faction' => Faction::class,
         ]);
     }
 

@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             JobSeeder::class,
             ItemSeeder::class,
             ShopSeeder::class,
+            AdminSeeder::class,
         ]);
     }
 }

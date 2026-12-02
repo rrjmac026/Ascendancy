@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState, type PropsWithChildren } from 'react';
 import Sidebar from '@/components/sidebar';
+import GameErrorBanner from '@/components/game-error-banner';
 
 type SharedProps = {
     flash: { status: string | null };
@@ -43,7 +44,7 @@ export default function GameLayout({ title, children }: Props) {
                                 {errors.game}
                             </div>
                         )}
-
+                        <GameErrorBanner />
                         {children}
                     </main>
                 </div>

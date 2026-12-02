@@ -15,4 +15,7 @@ enum TransactionType: string
     case Fine = 'fine';
     case StarterGrant = 'starter_grant';
     case AdminAdjustment = 'admin_adjustment';
+    case FactionFounding = 'faction_founding';
+    case TreasuryDeposit = 'treasury_deposit';
+    case TreasuryWithdrawal = 'treasury_withdrawal';
 }

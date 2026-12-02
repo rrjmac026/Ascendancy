@@ -12,6 +12,8 @@ use App\Http\Controllers\Life\JobController;
 use App\Http\Controllers\Organizations\FactionController;
 use App\Http\Middleware\EnsureHasCharacter;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Admin\AdminController;
+use App\Http\Middleware\EnsureIsAdmin;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -31,6 +33,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/character', [CharacterController::class, 'store'])
         ->middleware('throttle:5,1')
         ->name('character.store');
+
+    // routes/web.php: inside the auth group, outside EnsureHasCharacter
+    Route::middleware(EnsureIsAdmin::class)->prefix('admin')->group(function () {
+        Route::get('/', [AdminController::class, 'index'])->name('admin.index');
+        Route::post('/activities/{activity}/complete', [AdminController::class, 'completeActivity'])->name('admin.activities.complete');
+        Route::post('/grant-money', [AdminController::class, 'grantMoney'])->name('admin.grant');
+    });
 
     // Everything below needs a character.
     Route::middleware(EnsureHasCharacter::class)->group(function () {
