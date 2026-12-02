@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Location extends Model
 {
-    protected $fillable = ['district_id', 'name', 'slug', 'type', 'is_open', 'meta'];
+    protected $fillable = ['district_id', 'name', 'slug', 'type', 'is_open', 'meta', 'map_x', 'map_y'];
 
     protected function casts(): array
     {
@@ -16,6 +16,8 @@ class Location extends Model
             'type' => LocationType::class,
             'is_open' => 'boolean',
             'meta' => 'array',
+            'map_x' => 'float',
+            'map_y' => 'float',
         ];
     }
 

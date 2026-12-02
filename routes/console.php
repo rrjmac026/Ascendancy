@@ -4,3 +4,6 @@ use Illuminate\Support\Facades\Schedule;
 
 // Due-time scan: finds finished shifts/training and queues them for processing.
 Schedule::command('activities:process')->everyMinute()->withoutOverlapping();
+
+// Due-time scan: finds finished business production and queues it for processing.
+Schedule::command('production:process')->everyMinute()->withoutOverlapping();

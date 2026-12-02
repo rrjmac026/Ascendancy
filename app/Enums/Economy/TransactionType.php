@@ -18,4 +18,7 @@ enum TransactionType: string
     case FactionFounding = 'faction_founding';
     case TreasuryDeposit = 'treasury_deposit';
     case TreasuryWithdrawal = 'treasury_withdrawal';
+    case BusinessFounding = 'business_founding';
+    case BusinessDeposit = 'business_deposit';
+    case BusinessWithdrawal = 'business_withdrawal';
 }

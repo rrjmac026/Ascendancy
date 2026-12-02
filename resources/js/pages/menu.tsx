@@ -1,6 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useCallback, useEffect, useState } from 'react';
-import TownMap, { phaseOf, type Pin } from '@/components/town-map';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import TownMap, { phaseOf, TOWN_PINS, type Pin } from '@/components/town-map';
 import { formatMoney } from '@/lib/format';
 import type { ActiveConflict, Character, DotCounts, MapDistrict, MapLocation, Wallet } from '@/types/game';
 
@@ -8,7 +8,7 @@ type Props = {
     character: Character;
     wallet: Wallet;
     districts: MapDistrict[];
-    locations: MapLocation[]; // sent by MenuController, not used until pins are data-driven
+    locations: MapLocation[]; // overrides pin label/position/open state when a pin's slug matches
     dots: DotCounts;
     active_conflicts: ActiveConflict[];
 };
@@ -24,7 +24,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * the map pins are the navigation, and the HUD replaces the top bar.
  * The plain player dashboard still lives at /dashboard.
  */
-export default function Menu({ character, wallet, districts, dots, active_conflicts }: Props) {
+export default function Menu({ character, wallet, districts, locations, dots, active_conflicts }: Props) {
     const { flash, errors } = usePage<Shared>().props;
     const [now, setNow] = useState(() => new Date());
     const [leaving, setLeaving] = useState(false);
@@ -53,6 +53,23 @@ export default function Menu({ character, wallet, districts, dots, active_confli
     const segs = Math.round(energyPct * 10);
     const stats = Object.entries(character.stats ?? {});
 
+    // Presentation (icon, size, link) comes from TOWN_PINS; the database owns position, name and open state.
+    const pins = useMemo<Pin[]>(
+        () =>
+            TOWN_PINS.map((pin) => {
+                const loc = pin.slug ? locations.find((l) => l.slug === pin.slug) : undefined;
+                if (!loc) return pin;
+                return {
+                    ...pin,
+                    label: loc.name,
+                    x: loc.map_x ?? pin.x,
+                    y: loc.map_y ?? pin.y,
+                    closed: !loc.is_open,
+                };
+            }),
+        [locations],
+    );
+
     const go = useCallback((href: string) => {
         setLeaving(true);
         setTimeout(() => router.visit(href), 280); // fade out, then go
@@ -61,6 +78,7 @@ export default function Menu({ character, wallet, districts, dots, active_confli
     const onPin = useCallback(
         (pin: Pin) => {
             if (pin.locked) return setToast({ msg: `🚧 ${pin.label} opens in roadmap phase ${pin.locked}` });
+            if (pin.closed) return setToast({ msg: `${pin.label} is closed right now`, bad: true });
             if (!pin.href) return setApartment(true);
             go(pin.href);
         },
@@ -72,6 +90,7 @@ export default function Menu({ character, wallet, districts, dots, active_confli
             <Head title="Port Meridian" />
             <div className="fixed inset-0 z-40 bg-slate-950 text-white">
                 <TownMap
+                    pins={pins}
                     phase={phase}
                     onPin={onPin}
                     art="/images/town-map.jpg"
@@ -107,7 +126,7 @@ export default function Menu({ character, wallet, districts, dots, active_confli
                     </div>
                 </header>
 
-                {/* clock + log out */}
+                {/* clock + shortcuts + log out */}
                 <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
                     <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-right backdrop-blur">
                         <p className="text-xl font-bold leading-none">

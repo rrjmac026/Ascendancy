@@ -18,6 +18,10 @@ export type Pin = {
     href?: string;
     /** roadmap phase it unlocks in; makes the pin a locked "under construction" site */
     locked?: number;
+    /** matches locations.slug; when found, the database overrides label, x/y and open state */
+    slug?: string;
+    /** set at runtime from the database (location is closed) */
+    closed?: boolean;
 };
 
 export const phaseOf = (hour: number): Phase =>
@@ -31,16 +35,17 @@ const TINT: Record<Phase, string> = {
 };
 
 // Positions match /images/town-map.jpg (percent of the image).
+// Add `slug: '<location slug>'` to a pin to let the database control it (check WorldSeeder for real slugs).
 export const TOWN_PINS: Pin[] = [
-    { id: 'activities', label: 'Park & Gym', icon: '🏃', x: 71, y: 44, w: 120, h: 70, color: '#d9d2c0', roof: '#3f8f5a', href: '/activities' },
-    { id: 'jobs', label: 'Job Center', icon: '💼', x: 57.8, y: 12, w: 150, h: 90, color: '#c9d6e8', roof: '#2d5a8a', href: '/jobs' },
-    { id: 'bank', label: 'Meridian Bank', icon: '🏦', x: 21, y: 13, w: 140, h: 100, color: '#eadfbe', roof: '#8a6a2d', href: '/wallet' },
-    { id: 'home', label: 'My Apartment', icon: '🏠', x: 17.5, y: 33, w: 130, h: 90, color: '#e0b9a0', roof: '#8a3b2e' },
-    { id: 'shops', label: 'Meridian Market', icon: '🛒', x: 31, y: 13, w: 160, h: 70, color: '#f0c6d8', roof: '#b0386b', href: '/shops' },
-    { id: 'biz', label: 'Business District', icon: '🏢', x: 69.4, y: 12, w: 150, h: 70, color: '#9aa6bd', roof: '#4b5670', locked: 3 },
+    { id: 'activities', slug: 'community-gym', label: 'Park & Gym', icon: '🏃', x: 71, y: 44, w: 120, h: 70, color: '#d9d2c0', roof: '#3f8f5a', href: '/activities' },
+    { id: 'jobs', slug: 'employment-office', label: 'Job Center', icon: '💼', x: 57.8, y: 12, w: 150, h: 90, color: '#c9d6e8', roof: '#2d5a8a', href: '/jobs' },
+    { id: 'bank', slug: 'central-bank', label: 'Meridian Bank', icon: '🏦', x: 21, y: 13, w: 140, h: 100, color: '#eadfbe', roof: '#8a6a2d', href: '/wallet' },
+    { id: 'home', slug: 'riverside-apartments', label: 'My Apartment', icon: '🏠', x: 17.5, y: 33, w: 130, h: 90, color: '#e0b9a0', roof: '#8a3b2e' },
+    { id: 'shops', slug: 'riverside-market', label: 'Riverside Market', icon: '🛒', x: 31, y: 13, w: 160, h: 70, color: '#f0c6d8', roof: '#b0386b', href: '/shops' },
+    { id: 'biz', label: 'Business District', icon: '🏢', x: 69.4, y: 12, w: 150, h: 70, color: '#9aa6bd', roof: '#4b5670', href: '/businesses' },
     { id: 'factions', label: 'Faction Row', icon: '🏴', x: 76, y: 84, w: 120, h: 60, color: '#8f8aa3', roof: '#4a4560', href: '/factions' },
-    { id: 'law', label: 'Police Precinct', icon: '🚔', x: 71, y: 66, w: 130, h: 65, color: '#9db0c4', roof: '#33506e', locked: 5 },
-    { id: 'hall', label: 'City Hall', icon: '🏛️', x: 50, y: 36, w: 140, h: 80, color: '#cfc9b8', roof: '#6b6350', locked: 7 },
+    { id: 'law', slug: 'central-police', label: 'Police Precinct', icon: '🚔', x: 71, y: 66, w: 130, h: 65, color: '#9db0c4', roof: '#33506e', locked: 5 },
+    { id: 'hall', slug: 'city-hall', label: 'City Hall', icon: '🏛️', x: 50, y: 36, w: 140, h: 80, color: '#cfc9b8', roof: '#6b6350', locked: 7 },
 ];
 
 const TREES: [number, number][] = [
@@ -282,20 +287,21 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                             key={p.id}
                             type="button"
                             onClick={() => onPin(p)}
-                            aria-label={p.locked ? `${p.label} (under construction)` : p.label}
-                            className="group absolute -translate-x-1/2 -translate-y-1/2 outline-none"
+                            aria-label={p.locked ? `${p.label} (under construction)` : p.closed ? `${p.label} (closed)` : p.label}
+                            className={`group absolute -translate-x-1/2 -translate-y-1/2 outline-none ${p.closed ? 'opacity-60' : ''}`}
                             style={{ left: `${p.x}%`, top: `${p.y}%` }}
                         >
-                            {!p.locked && <span className="absolute left-1/2 top-0 -z-10 size-16 -translate-x-1/2 animate-ping rounded-full bg-amber-300/40" />}
+                            {!p.locked && !p.closed && <span className="absolute left-1/2 top-0 -z-10 size-16 -translate-x-1/2 animate-ping rounded-full bg-amber-300/40" />}
                             <span
                                 className={`pin-anim mx-auto grid size-16 place-items-center rounded-full border-4 text-3xl shadow-xl transition-[scale] group-hover:scale-125 group-focus-visible:scale-125 ${
-                                    p.locked ? 'border-slate-400 bg-slate-700 grayscale' : 'animate-[float_2.4s_ease-in-out_infinite] border-amber-300 bg-slate-900'
+                                    p.locked || p.closed ? 'border-slate-400 bg-slate-700 grayscale' : 'animate-[float_2.4s_ease-in-out_infinite] border-amber-300 bg-slate-900'
                                 }`}
                             >
                                 {p.locked ? '🚧' : p.icon}
                             </span>
                             <span className="mt-1 block whitespace-nowrap rounded-full bg-slate-950/85 px-3 py-0.5 text-sm font-semibold text-white group-hover:bg-amber-400 group-hover:text-slate-950 group-focus-visible:bg-amber-400 group-focus-visible:text-slate-950">
                                 {p.label}
+                                {p.closed && ' (closed)'}
                             </span>
                         </button>
                     ))}

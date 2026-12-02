@@ -21,6 +21,7 @@ class InventoryService
     {
         return match ($owner->getMorphClass()) {
             'character' => (int) config('ascendancy.inventory.character_slots'),
+            'business' => (int) config('ascendancy.business.inventory_slots'),
             default => null,
         };
     }
@@ -30,6 +31,25 @@ class InventoryService
         return (int) InventoryItem::forOwner($owner)
             ->where('item_definition_id', $item->id)
             ->value('quantity');
+    }
+
+    /** Would add() succeed right now? (Stack limit and free slot.) */
+    public function canAdd(Model $owner, ItemDefinition $item, int $quantity): bool
+    {
+        $current = $this->quantityOf($owner, $item);
+
+        if ($current + $quantity > $item->max_stack) {
+            return false;
+        }
+
+        if ($current === 0) {
+            $capacity = $this->slotCapacity($owner);
+            if ($capacity !== null && InventoryItem::forOwner($owner)->count() >= $capacity) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function add(Model $owner, ItemDefinition $item, int $quantity, string $reason, ?array $meta = null): InventoryItem

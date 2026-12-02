@@ -58,6 +58,12 @@ class ItemSeeder extends Seeder
                 'base_price' => 400, 'max_stack' => 99, 'effects' => null,
                 'cooldown_key' => null, 'cooldown_seconds' => 0,
             ],
+            [
+                'slug' => 'metal-parts', 'name' => 'Metal Parts', 'category' => 'material',
+                'description' => 'Cast and trimmed parts. Raw input for workshops.',
+                'base_price' => 1200, 'max_stack' => 99, 'effects' => null,
+                'cooldown_key' => null, 'cooldown_seconds' => 0,
+            ],
         ];
 
         foreach ($items as $data) {

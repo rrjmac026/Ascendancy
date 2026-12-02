@@ -59,6 +59,8 @@ const GROUPS: { title: string; items: Item[] }[] = [
             { href: '/shops', label: 'Shops', icon: '🛒' },
             { href: '/wallet', label: 'Wallet', icon: '💰' },
             { href: '/inventory', label: 'Backpack', icon: '🎒' },
+            { href: '/businesses', label: 'Businesses', icon: '🏢' },
+            { href: '/market', label: 'Market', icon: '🏪' },
         ],
     },
     {
@@ -70,7 +72,6 @@ const GROUPS: { title: string; items: Item[] }[] = [
 ];
 
 const SOON: ComingSoonItem[] = [
-    { label: 'Businesses', icon: '🏢', phase: 3 },
     { label: 'Crime & Justice', icon: '🚔', phase: 5 },
     { label: 'Politics', icon: '🏛️', phase: 7 },
 ];

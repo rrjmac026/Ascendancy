@@ -2,14 +2,15 @@
 
 namespace App\Providers;
 
+use App\Models\Business\Business;
+use App\Models\Life\Character;
+use App\Models\Organizations\Faction;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
-use App\Models\Life\Character;
-use Illuminate\Database\Eloquent\Relations\Relation;
-use App\Models\Organizations\Faction;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -30,8 +31,8 @@ class AppServiceProvider extends ServiceProvider
 
         Relation::enforceMorphMap([
             'character' => Character::class,
-            // 'business' => ..., 'faction' => ... added in later steps
             'faction' => Faction::class,
+            'business' => Business::class,
         ]);
     }
 

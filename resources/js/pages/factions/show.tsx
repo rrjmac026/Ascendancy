@@ -13,6 +13,14 @@ type Props = {
     in_other_faction: boolean;
 };
 
+const LEADER_LEVEL = 100;
+
+/** Rank choices a leader can assign (matches the default ranks created with every faction). */
+const ASSIGNABLE_RANKS = [
+    { level: 50, name: 'Officer' },
+    { level: 10, name: 'Member' },
+];
+
 /** "25.50" -> 2550, using string math (no floats). Assumes two decimal places. */
 function toMinor(text: string): number | null {
     const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text.trim());
@@ -71,6 +79,7 @@ const small = 'rounded-md border border-slate-700 px-3 py-1 text-xs hover:border
 export default function FactionShow({ faction, members, applications, treasury, me, in_other_faction }: Props) {
     const isMember = me.status === 'active';
     const isPending = me.status === 'pending';
+    const isLeader = isMember && me.level >= LEADER_LEVEL;
 
     return (
         <GameLayout title={faction.name}>
@@ -115,6 +124,11 @@ export default function FactionShow({ faction, members, applications, treasury, 
                     </div>
                     {faction.description && <p className="mt-3 text-sm text-slate-300">{faction.description}</p>}
                     {isMember && <p className="mt-3 text-xs text-slate-500">Your rank: {me.rank}</p>}
+                    {isLeader && (
+                        <p className="mt-1 text-xs text-slate-500">
+                            You are the leader. Use “Make leader” on a member below to hand over leadership before leaving.
+                        </p>
+                    )}
                     {isPending && <p className="mt-3 text-xs text-slate-500">Your application is waiting for approval.</p>}
                     {in_other_faction && !isMember && !isPending && (
                         <p className="mt-3 text-xs text-slate-500">You are already in another organization.</p>
@@ -170,8 +184,43 @@ export default function FactionShow({ faction, members, applications, treasury, 
                                     {m.character_name}
                                     {m.is_me && <span className="ml-2 text-xs text-amber-400">(you)</span>}
                                 </span>
-                                <span className="flex items-center gap-3">
-                                    <span className="text-xs text-slate-400">{m.rank}</span>
+                                <span className="flex flex-wrap items-center justify-end gap-3">
+                                    {isLeader && !m.is_me ? (
+                                        <select
+                                            value={m.level}
+                                            onChange={(e) =>
+                                                router.post(
+                                                    `/factions/memberships/${m.membership_id}/rank`,
+                                                    { level: Number(e.target.value) },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                            aria-label={`Rank for ${m.character_name}`}
+                                            className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
+                                        >
+                                            {ASSIGNABLE_RANKS.map((r) => (
+                                                <option key={r.level} value={r.level}>
+                                                    {r.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <span className="text-xs text-slate-400">{m.rank}</span>
+                                    )}
+
+                                    {isLeader && !m.is_me && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                confirm(`Make ${m.character_name} the leader? You will become an Officer.`) &&
+                                                router.post(`/factions/memberships/${m.membership_id}/transfer-leadership`, {}, { preserveScroll: true })
+                                            }
+                                            className={small}
+                                        >
+                                            Make leader
+                                        </button>
+                                    )}
+
                                     {me.can_kick && !m.is_me && m.level < me.level && (
                                         <button
                                             type="button"

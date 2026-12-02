@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             WorldSeeder::class,
             JobSeeder::class,
             ItemSeeder::class,
+            ProductionRecipeSeeder::class,
             ShopSeeder::class,
             AdminSeeder::class,
         ]);

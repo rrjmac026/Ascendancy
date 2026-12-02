@@ -41,8 +41,16 @@ return [
         'process_batch_limit' => 500,
         'max_attempts' => 5,
     ],
-    
+
     'factions' => [
         'founding_cost' => 500_000, // minor units (5,000.00 ASD)
+    ],
+
+    'business' => [
+        'founding_cost' => 150_000, // minor units (1,500.00 ASD)
+        'max_per_character' => 2,
+        'inventory_slots' => 30, // distinct item types a business can store
+        'process_batch_limit' => 200,
+        'max_attempts' => 5,
     ],
 ];

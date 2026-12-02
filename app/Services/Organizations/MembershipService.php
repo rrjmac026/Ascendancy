@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 
 class MembershipService
 {
+    private const OFFICER_LEVEL = 50;
+
     public function __construct(private readonly OutboxService $outbox) {}
 
     public function activeMembership(Character $character, int $factionId): ?FactionMembership
@@ -160,7 +162,7 @@ class MembershipService
             }
 
             if (($m->rank?->level ?? 0) >= FactionRank::LEADER_LEVEL) {
-                throw new GameRuleException('Leaders cannot leave yet. Leadership succession comes later.');
+                throw new GameRuleException('Transfer leadership to another member before leaving.');
             }
 
             $m->update(['status' => FactionMembership::LEFT, 'active_character_id' => null, 'left_at' => now()]);
@@ -168,6 +170,91 @@ class MembershipService
             $this->outbox->record('organization.membership.left', [
                 'faction_id' => $m->faction_id,
                 'character_id' => $character->id,
+            ], 'faction_membership', $m->id);
+        });
+    }
+
+    /** Leader hands leadership to another active member; the old leader becomes an Officer. */
+    public function transferLeadership(Character $actor, FactionMembership $target): void
+    {
+        DB::transaction(function () use ($actor, $target) {
+            $mine = FactionMembership::with('rank')
+                ->where('active_character_id', $actor->id)
+                ->where('status', FactionMembership::ACTIVE)
+                ->first();
+
+            if ($mine === null || ($mine->rank?->level ?? 0) < FactionRank::LEADER_LEVEL) {
+                throw new GameRuleException('Only the leader can transfer leadership.');
+            }
+            if ($mine->id === $target->id) {
+                throw new GameRuleException('You already lead this organization.');
+            }
+
+            // Lock both rows in id order to avoid deadlocks.
+            $locked = FactionMembership::whereIn('id', [$mine->id, $target->id])
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $mineLocked = $locked->get($mine->id);
+            $theirs = $locked->get($target->id);
+
+            if (
+                $mineLocked === null
+                || $mineLocked->status !== FactionMembership::ACTIVE
+                || $theirs === null
+                || $theirs->faction_id !== $mineLocked->faction_id
+                || $theirs->status !== FactionMembership::ACTIVE
+            ) {
+                throw new GameRuleException('That person is not an active member of your organization.');
+            }
+
+            $leaderRank = FactionRank::where('faction_id', $mineLocked->faction_id)
+                ->where('level', FactionRank::LEADER_LEVEL)->firstOrFail();
+            $officerRank = FactionRank::where('faction_id', $mineLocked->faction_id)
+                ->where('level', self::OFFICER_LEVEL)->firstOrFail();
+
+            $theirs->update(['rank_id' => $leaderRank->id]);
+            $mineLocked->update(['rank_id' => $officerRank->id]);
+
+            $this->outbox->record('organization.leadership.transferred', [
+                'faction_id' => $mineLocked->faction_id,
+                'from_character_id' => $mineLocked->character_id,
+                'to_character_id' => $theirs->character_id,
+            ], 'faction', $mineLocked->faction_id);
+        });
+    }
+
+    /** Leader sets a member's rank by level (below Leader). Use transferLeadership for the top rank. */
+    public function setRank(Character $actor, FactionMembership $target, int $level): void
+    {
+        DB::transaction(function () use ($actor, $target, $level) {
+            $m = FactionMembership::whereKey($target->id)->lockForUpdate()->firstOrFail();
+            $mine = $this->activeMembership($actor, $m->faction_id);
+
+            if ($mine === null || ($mine->rank?->level ?? 0) < FactionRank::LEADER_LEVEL) {
+                throw new GameRuleException('Only the leader can change ranks.');
+            }
+            if ($m->status !== FactionMembership::ACTIVE || $m->character_id === $actor->id) {
+                throw new GameRuleException('You cannot change that member\'s rank.');
+            }
+            if ($level >= FactionRank::LEADER_LEVEL) {
+                throw new GameRuleException('Use Make leader to hand over leadership.');
+            }
+
+            $rank = FactionRank::where('faction_id', $m->faction_id)->where('level', $level)->first();
+            if ($rank === null) {
+                throw new GameRuleException('That rank does not exist.');
+            }
+
+            $m->update(['rank_id' => $rank->id]);
+
+            $this->outbox->record('organization.membership.rank_changed', [
+                'faction_id' => $m->faction_id,
+                'character_id' => $m->character_id,
+                'rank_id' => $rank->id,
+                'changed_by' => $actor->id,
             ], 'faction_membership', $m->id);
         });
     }

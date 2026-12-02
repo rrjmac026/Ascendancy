@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\Core\DashboardController;
 use App\Http\Controllers\Core\MenuController;
@@ -10,10 +11,13 @@ use App\Http\Controllers\Life\ActivityController;
 use App\Http\Controllers\Life\CharacterController;
 use App\Http\Controllers\Life\JobController;
 use App\Http\Controllers\Organizations\FactionController;
+use App\Http\Controllers\Organizations\FactionLeadershipController;
 use App\Http\Middleware\EnsureHasCharacter;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Admin\AdminController;
 use App\Http\Middleware\EnsureIsAdmin;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Business\BusinessController;
+use App\Http\Controllers\Business\MarketController;
+use App\Http\Controllers\Business\StorefrontController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -34,7 +38,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:5,1')
         ->name('character.store');
 
-    // routes/web.php: inside the auth group, outside EnsureHasCharacter
+    // Staff tools: inside the auth group, outside EnsureHasCharacter.
     Route::middleware(EnsureIsAdmin::class)->prefix('admin')->group(function () {
         Route::get('/', [AdminController::class, 'index'])->name('admin.index');
         Route::post('/activities/{activity}/complete', [AdminController::class, 'completeActivity'])->name('admin.activities.complete');
@@ -99,6 +103,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/factions/memberships/{membership}/kick', [FactionController::class, 'kick'])
             ->middleware('throttle:30,1')
             ->name('factions.kick');
+        Route::post('/factions/memberships/{membership}/transfer-leadership', [FactionLeadershipController::class, 'transfer'])
+            ->middleware('throttle:10,1')
+            ->name('factions.transfer');
+        Route::post('/factions/memberships/{membership}/rank', [FactionLeadershipController::class, 'rank'])
+            ->middleware('throttle:30,1')
+            ->name('factions.rank');
         Route::get('/factions/{faction:slug}', [FactionController::class, 'show'])->name('factions.show');
         Route::post('/factions/{faction:slug}/apply', [FactionController::class, 'apply'])
             ->middleware('throttle:10,1')
@@ -109,6 +119,41 @@ Route::middleware('auth')->group(function () {
         Route::post('/factions/{faction:slug}/withdraw', [FactionController::class, 'withdraw'])
             ->middleware('throttle:30,1')
             ->name('factions.withdraw');
+        // Businesses
+        Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
+        Route::get('/businesses/create', [BusinessController::class, 'create'])->name('businesses.create');
+        Route::post('/businesses', [BusinessController::class, 'store'])
+            ->middleware('throttle:5,1')
+            ->name('businesses.store');
+        Route::get('/businesses/{business:slug}', [BusinessController::class, 'show'])->name('businesses.show');
+        Route::post('/businesses/{business:slug}/funds/deposit', [BusinessController::class, 'depositFunds'])
+            ->middleware('throttle:30,1')
+            ->name('businesses.funds.deposit');
+        Route::post('/businesses/{business:slug}/funds/withdraw', [BusinessController::class, 'withdrawFunds'])
+            ->middleware('throttle:30,1')
+            ->name('businesses.funds.withdraw');
+        Route::post('/businesses/{business:slug}/stock/deposit', [BusinessController::class, 'depositStock'])
+            ->middleware('throttle:60,1')
+            ->name('businesses.stock.deposit');
+        Route::post('/businesses/{business:slug}/stock/withdraw', [BusinessController::class, 'withdrawStock'])
+            ->middleware('throttle:60,1')
+            ->name('businesses.stock.withdraw');
+        Route::post('/businesses/{business:slug}/production', [BusinessController::class, 'startProduction'])
+            ->middleware('throttle:30,1')
+            ->name('businesses.production.start');
+        // Storefront (owner) and market (everyone)
+        Route::get('/businesses/{business:slug}/storefront', [StorefrontController::class, 'show'])->name('businesses.storefront');
+        Route::post('/businesses/{business:slug}/storefront', [StorefrontController::class, 'set'])
+            ->middleware('throttle:60,1')
+            ->name('businesses.storefront.set');
+        Route::delete('/businesses/{business:slug}/storefront/{item:slug}', [StorefrontController::class, 'remove'])
+            ->middleware('throttle:60,1')
+            ->name('businesses.storefront.remove');
+
+        Route::get('/market', [MarketController::class, 'index'])->name('market.index');
+        Route::post('/market/listings/{listing}/buy', [MarketController::class, 'buy'])
+            ->middleware('throttle:30,1')
+            ->name('market.buy');
 
         Route::get('/menu', MenuController::class)->name('menu');
     });

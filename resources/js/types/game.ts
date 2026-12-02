@@ -178,3 +178,62 @@ export type FactionMe = {
     can_kick: boolean;
     can_withdraw: boolean;
 };
+
+/** Businesses (Phase 3). Money is in minor units. */
+export type BusinessSummary = {
+    slug: string;
+    name: string;
+    type: string;
+    type_label: string;
+    description: string | null;
+};
+
+export type BusinessTypeOption = { value: string; label: string };
+
+export type StockRow = { slug: string; name: string; quantity: number };
+
+export type BusinessRecipe = {
+    slug: string;
+    name: string;
+    duration_minutes: number;
+    output_name: string;
+    output_quantity: number;
+    inputs: { name: string; qty: number; have: number }[];
+};
+
+export type BusinessCurrentJob = {
+    recipe_name: string;
+    output_name: string;
+    output_quantity: number;
+    due_at: string;
+    seconds_remaining: number;
+    blocked: boolean;
+};
+
+export type BusinessRecentJob = {
+    id: number;
+    recipe_name: string;
+    output_name: string;
+    output_quantity: number;
+    processed_at: string | null;
+};
+
+/** Storefront and market (Phase 3). Money is in minor units. */
+export type StorefrontRow = {
+    slug: string;
+    name: string;
+    quantity: number;
+    base_price: number;
+    unit_price: number | null; // null = not for sale
+    tradable: boolean;
+};
+
+export type MarketListing = {
+    id: number;
+    business_name: string;
+    item_name: string;
+    description: string | null;
+    unit_price: number;
+    available: number;
+    is_mine: boolean;
+};
