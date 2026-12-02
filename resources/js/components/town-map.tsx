@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import type { ActiveConflict, DotCounts, FactionKind, MapDistrict } from '@/types/game';
 
 export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
 
@@ -29,16 +30,17 @@ const TINT: Record<Phase, string> = {
     night: 'bg-indigo-950/65',
 };
 
+// Positions match /images/town-map.jpg (percent of the image).
 export const TOWN_PINS: Pin[] = [
-    { id: 'activities', label: 'Riverside Park & Gym', icon: '🏃', x: 17.5, y: 21, w: 120, h: 70, color: '#d9d2c0', roof: '#3f8f5a', href: '/activities' },
-    { id: 'jobs', label: 'Job Center', icon: '💼', x: 44, y: 22, w: 150, h: 90, color: '#c9d6e8', roof: '#2d5a8a', href: '/jobs' },
-    { id: 'bank', label: 'Meridian Bank', icon: '🏦', x: 75, y: 22, w: 140, h: 100, color: '#eadfbe', roof: '#8a6a2d', href: '/wallet' },
-    { id: 'home', label: 'My Apartment', icon: '🏠', x: 16, y: 49, w: 130, h: 90, color: '#e0b9a0', roof: '#8a3b2e' },
-    { id: 'shops', label: 'Meridian Market', icon: '🛒', x: 68, y: 47, w: 160, h: 70, color: '#f0c6d8', roof: '#b0386b', href: '/shops' },
-    { id: 'biz', label: 'Business District', icon: '🏢', x: 26, y: 86, w: 150, h: 70, color: '#9aa6bd', roof: '#4b5670', locked: 3 },
-    { id: 'factions', label: 'Faction Row', icon: '🏴', x: 45, y: 88, w: 120, h: 60, color: '#8f8aa3', roof: '#4a4560', locked: 4 },
-    { id: 'law', label: 'Police Precinct', icon: '🚔', x: 68, y: 87, w: 130, h: 65, color: '#9db0c4', roof: '#33506e', locked: 5 },
-    { id: 'hall', label: 'Town Hall', icon: '🏛️', x: 86, y: 82, w: 140, h: 80, color: '#cfc9b8', roof: '#6b6350', locked: 7 },
+    { id: 'activities', label: 'Park & Gym', icon: '🏃', x: 71, y: 44, w: 120, h: 70, color: '#d9d2c0', roof: '#3f8f5a', href: '/activities' },
+    { id: 'jobs', label: 'Job Center', icon: '💼', x: 57.8, y: 12, w: 150, h: 90, color: '#c9d6e8', roof: '#2d5a8a', href: '/jobs' },
+    { id: 'bank', label: 'Meridian Bank', icon: '🏦', x: 21, y: 13, w: 140, h: 100, color: '#eadfbe', roof: '#8a6a2d', href: '/wallet' },
+    { id: 'home', label: 'My Apartment', icon: '🏠', x: 17.5, y: 33, w: 130, h: 90, color: '#e0b9a0', roof: '#8a3b2e' },
+    { id: 'shops', label: 'Meridian Market', icon: '🛒', x: 31, y: 13, w: 160, h: 70, color: '#f0c6d8', roof: '#b0386b', href: '/shops' },
+    { id: 'biz', label: 'Business District', icon: '🏢', x: 69.4, y: 12, w: 150, h: 70, color: '#9aa6bd', roof: '#4b5670', locked: 3 },
+    { id: 'factions', label: 'Faction Row', icon: '🏴', x: 76, y: 84, w: 120, h: 60, color: '#8f8aa3', roof: '#4a4560', href: '/factions' },
+    { id: 'law', label: 'Police Precinct', icon: '🚔', x: 71, y: 66, w: 130, h: 65, color: '#9db0c4', roof: '#33506e', locked: 5 },
+    { id: 'hall', label: 'City Hall', icon: '🏛️', x: 50, y: 36, w: 140, h: 80, color: '#cfc9b8', roof: '#6b6350', locked: 7 },
 ];
 
 const TREES: [number, number][] = [
@@ -46,15 +48,154 @@ const TREES: [number, number][] = [
     [1480, 330], [520, 470], [880, 450], [1330, 470], [180, 780], [1500, 780], [940, 800],
 ];
 
+/* ---------- walking dots (cosmetic only, animated client-side) ---------- */
+
+const KIND_ORDER: FactionKind[] = ['civilian', 'government', 'police', 'gang', 'business'];
+
+// Color + shape per kind. Shape is a clip-path so the legend stays readable without color.
+const KINDS: Record<FactionKind, { label: string; color: string; clip?: string }> = {
+    civilian: { label: 'Civilian', color: '#9ca3af' },
+    government: { label: 'Government', color: '#3b82f6', clip: 'inset(0)' },
+    police: { label: 'Police', color: '#1e3a8a', clip: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)' },
+    gang: { label: 'Gang', color: '#ef4444', clip: 'polygon(50% 0, 100% 100%, 0 100%)' },
+    business: { label: 'Business', color: '#facc15', clip: 'polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)' },
+};
+
+type Point = [number, number];
+
+// Road routes in map percent, matching /images/town-map.jpg. Redo if the image changes.
+const PATHS: Point[][] = [
+    [[0, 23], [100, 23]], // main road, top
+    [[38, 23], [38, 100]], // left-center vertical road
+    [[79, 23], [79, 85]], // right vertical road
+    [[11, 27], [11, 68]], // far-left vertical road
+    [[38, 56.5], [79, 56.5]], // road below the plaza
+    [[49.7, 0], [49.7, 23]], // top vertical road
+];
+
+const PATH_LENGTHS = PATHS.map((path) =>
+    path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0),
+);
+
+function pointAt(pathIndex: number, distance: number): Point {
+    const path = PATHS[pathIndex];
+    const total = PATH_LENGTHS[pathIndex];
+    const cycle = distance % (total * 2);
+    let d = cycle < total ? cycle : total * 2 - cycle; // ping-pong back and forth
+    for (let i = 1; i < path.length; i++) {
+        const seg = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+        if (d <= seg) {
+            const f = seg === 0 ? 0 : d / seg;
+            return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * f, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * f];
+        }
+        d -= seg;
+    }
+    return path[path.length - 1];
+}
+
+const frac = (n: number) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+
+type Walker = { kind: FactionKind; path: number; offset: number; speed: number; lane: number };
+
+function WalkingDots({ counts }: { counts: DotCounts }) {
+    const refs = useRef<(HTMLSpanElement | null)[]>([]);
+    const key = KIND_ORDER.map((k) => counts[k] ?? 0).join('-');
+
+    const walkers = useMemo<Walker[]>(() => {
+        const nums = key.split('-').map(Number);
+        const list: Walker[] = [];
+        KIND_ORDER.forEach((kind, k) => {
+            for (let n = 0; n < nums[k]; n++) {
+                const i = list.length + 1;
+                const path = Math.floor(frac(i) * PATHS.length);
+                list.push({
+                    kind,
+                    path,
+                    offset: frac(i + 7) * PATH_LENGTHS[path] * 2,
+                    speed: 3 + frac(i + 13) * 3, // map-percent per second
+                    lane: (frac(i + 29) - 0.5) * 1.6,
+                });
+            }
+        });
+        return list;
+    }, [key]);
+
+    useEffect(() => {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const start = performance.now();
+        let raf = 0;
+
+        const tick = (now: number) => {
+            const seconds = (now - start) / 1000;
+            walkers.forEach((w, i) => {
+                const el = refs.current[i];
+                if (!el) return;
+                const [x, y] = pointAt(w.path, w.offset + (reduce ? 0 : seconds * w.speed));
+                el.style.left = `${x + w.lane}%`;
+                el.style.top = `${y + w.lane}%`;
+            });
+            if (!reduce) raf = requestAnimationFrame(tick);
+        };
+
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+    }, [walkers]);
+
+    return (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+            {walkers.map((w, i) => (
+                <span
+                    key={i}
+                    ref={(el) => {
+                        refs.current[i] = el;
+                    }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2"
+                    style={{ left: '-10%', top: '-10%', filter: 'drop-shadow(0 0 1.5px #fff)' }}
+                >
+                    <span
+                        className="block size-3 rounded-full"
+                        style={{ backgroundColor: KINDS[w.kind].color, clipPath: KINDS[w.kind].clip, borderRadius: KINDS[w.kind].clip ? 0 : undefined }}
+                    />
+                </span>
+            ))}
+        </div>
+    );
+}
+
+function Legend({ counts }: { counts: DotCounts }) {
+    const shown = KIND_ORDER.filter((k) => (counts[k] ?? 0) > 0);
+    if (shown.length === 0) return null;
+
+    return (
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-xl bg-slate-950/80 px-3 py-2 text-xs text-white shadow-lg">
+            {shown.map((k) => (
+                <div key={k} className="flex items-center gap-2 py-0.5">
+                    <span
+                        className="block size-3 rounded-full"
+                        style={{ backgroundColor: KINDS[k].color, clipPath: KINDS[k].clip, borderRadius: KINDS[k].clip ? 0 : undefined }}
+                    />
+                    {KINDS[k].label}
+                </div>
+            ))}
+        </div>
+    );
+}
+
 type Props = {
     pins?: Pin[];
     phase: Phase;
     onPin: (pin: Pin) => void;
     /** optional painted map (e.g. /images/town-map.jpg, 16:9). Replaces the built-in SVG; pin positions stay the same. */
     art?: string;
+    /** district centers/radii for war rings */
+    districts?: MapDistrict[];
+    /** cosmetic walkers per faction kind; omit to show none */
+    dots?: DotCounts;
+    /** districts currently at war; each gets a pulsing red ring */
+    conflicts?: ActiveConflict[];
 };
 
-export default function TownMap({ pins = TOWN_PINS, phase, onPin, art }: Props) {
+export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts = [], dots, conflicts = [] }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
     const lit = phase === 'night' || phase === 'dusk';
 
@@ -64,82 +205,104 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art }: Props) 
     }, []);
 
     return (
-        <div ref={scroller} className="absolute inset-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <style>{`@keyframes float{50%{transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.pin-anim{animation:none!important}}`}</style>
-            {/* Always 16:9 and always covers the screen, so percent-positioned pins stay glued to the art. */}
-            <div className="relative" style={{ width: 'max(100vw, 177.78dvh)', height: 'max(56.25vw, 100dvh)' }}>
-                {art ? (
-                    <img src={art} alt="" className="absolute inset-0 size-full select-none object-cover" draggable={false} />
-                ) : (
-                    <svg viewBox="0 0 1600 900" className="absolute inset-0 size-full" aria-hidden="true">
-                        <defs>
-                            <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0" stopColor="#68b862" />
-                                <stop offset="1" stopColor="#4a9a52" />
-                            </linearGradient>
-                        </defs>
-                        <rect width="1600" height="900" fill="url(#grass)" />
-                        <ellipse cx="280" cy="250" rx="220" ry="120" fill="#7ccb72" />
-                        {/* river + bridge */}
-                        <path d="M-20 640 C 300 560, 520 720, 860 650 S 1380 520, 1640 600" stroke="#3f95cc" strokeWidth="130" fill="none" />
-                        <path d="M-20 640 C 300 560, 520 720, 860 650 S 1380 520, 1640 600" stroke="#67bde8" strokeWidth="104" fill="none" />
-                        {/* roads */}
-                        <path d="M-20 340 H1640" stroke="#6b7080" strokeWidth="58" />
-                        <path d="M-20 340 H1640" stroke="#e8d98a" strokeWidth="3" strokeDasharray="22 18" />
-                        <path d="M860 -20 V920" stroke="#6b7080" strokeWidth="50" />
-                        <path d="M-20 835 H1640" stroke="#6b7080" strokeWidth="44" />
-                        <rect x="815" y="585" width="90" height="130" rx="6" fill="#a9835a" stroke="#7d5d3a" strokeWidth="4" />
-                        {TREES.map(([x, y]) => (
-                            <g key={`${x}-${y}`}>
-                                <rect x={x - 5} y={y} width="10" height="24" fill="#6b4a2f" />
-                                <circle cx={x} cy={y - 6} r="28" fill="#2f7d46" />
-                                <circle cx={x - 10} cy={y - 14} r="14" fill="#3f9658" />
-                            </g>
-                        ))}
-                        {pins.map((p) => {
-                            const cx = p.x * 16;
-                            const top = p.y * 9 + 60;
-                            return (
-                                <g key={p.id} opacity={p.locked ? 0.65 : 1}>
-                                    <ellipse cx={cx} cy={top + p.h} rx={p.w * 0.62} ry="10" fill="rgba(0,0,0,.25)" />
-                                    <rect x={cx - p.w / 2} y={top} width={p.w} height={p.h} rx="4" fill={p.color} />
-                                    <polygon points={`${cx - p.w / 2 - 8},${top} ${cx},${top - p.h * 0.32} ${cx + p.w / 2 + 8},${top}`} fill={p.roof} />
-                                    {[0.16, 0.6].map((f) => (
-                                        <rect key={f} x={cx - p.w / 2 + p.w * f} y={top + p.h * 0.2} width={p.w * 0.24} height={p.h * 0.3} rx="2" fill={lit ? '#ffd36e' : '#a9cbe6'} />
-                                    ))}
-                                    <rect x={cx - 9} y={top + p.h - 30} width="18" height="30" fill="#4a2f22" />
+        <div className="absolute inset-0">
+            <div ref={scroller} className="absolute inset-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <style>{`@keyframes float{50%{transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.pin-anim{animation:none!important}}`}</style>
+                {/* Always 16:9 and always covers the screen, so percent-positioned pins stay glued to the art. */}
+                <div className="relative" style={{ width: 'max(100vw, 177.78dvh)', height: 'max(56.25vw, 100dvh)' }}>
+                    {art ? (
+                        <img src={art} alt="" className="absolute inset-0 size-full select-none object-cover" draggable={false} />
+                    ) : (
+                        <svg viewBox="0 0 1600 900" className="absolute inset-0 size-full" aria-hidden="true">
+                            <defs>
+                                <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0" stopColor="#68b862" />
+                                    <stop offset="1" stopColor="#4a9a52" />
+                                </linearGradient>
+                            </defs>
+                            <rect width="1600" height="900" fill="url(#grass)" />
+                            <ellipse cx="280" cy="250" rx="220" ry="120" fill="#7ccb72" />
+                            {/* river + bridge */}
+                            <path d="M-20 640 C 300 560, 520 720, 860 650 S 1380 520, 1640 600" stroke="#3f95cc" strokeWidth="130" fill="none" />
+                            <path d="M-20 640 C 300 560, 520 720, 860 650 S 1380 520, 1640 600" stroke="#67bde8" strokeWidth="104" fill="none" />
+                            {/* roads */}
+                            <path d="M-20 340 H1640" stroke="#6b7080" strokeWidth="58" />
+                            <path d="M-20 340 H1640" stroke="#e8d98a" strokeWidth="3" strokeDasharray="22 18" />
+                            <path d="M860 -20 V920" stroke="#6b7080" strokeWidth="50" />
+                            <path d="M-20 835 H1640" stroke="#6b7080" strokeWidth="44" />
+                            <rect x="815" y="585" width="90" height="130" rx="6" fill="#a9835a" stroke="#7d5d3a" strokeWidth="4" />
+                            {TREES.map(([x, y]) => (
+                                <g key={`${x}-${y}`}>
+                                    <rect x={x - 5} y={y} width="10" height="24" fill="#6b4a2f" />
+                                    <circle cx={x} cy={y - 6} r="28" fill="#2f7d46" />
+                                    <circle cx={x - 10} cy={y - 14} r="14" fill="#3f9658" />
                                 </g>
-                            );
-                        })}
-                    </svg>
-                )}
+                            ))}
+                            {pins.map((p) => {
+                                const cx = p.x * 16;
+                                const top = p.y * 9 + 60;
+                                return (
+                                    <g key={p.id} opacity={p.locked ? 0.65 : 1}>
+                                        <ellipse cx={cx} cy={top + p.h} rx={p.w * 0.62} ry="10" fill="rgba(0,0,0,.25)" />
+                                        <rect x={cx - p.w / 2} y={top} width={p.w} height={p.h} rx="4" fill={p.color} />
+                                        <polygon points={`${cx - p.w / 2 - 8},${top} ${cx},${top - p.h * 0.32} ${cx + p.w / 2 + 8},${top}`} fill={p.roof} />
+                                        {[0.16, 0.6].map((f) => (
+                                            <rect key={f} x={cx - p.w / 2 + p.w * f} y={top + p.h * 0.2} width={p.w * 0.24} height={p.h * 0.3} rx="2" fill={lit ? '#ffd36e' : '#a9cbe6'} />
+                                        ))}
+                                        <rect x={cx - 9} y={top + p.h - 30} width="18" height="30" fill="#4a2f22" />
+                                    </g>
+                                );
+                            })}
+                        </svg>
+                    )}
 
-                {/* time-of-day tint */}
-                <div className={`pointer-events-none absolute inset-0 transition-colors duration-1000 ${TINT[phase]}`} />
+                    {/* time-of-day tint */}
+                    <div className={`pointer-events-none absolute inset-0 transition-colors duration-1000 ${TINT[phase]}`} />
 
-                {pins.map((p) => (
-                    <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => onPin(p)}
-                        aria-label={p.locked ? `${p.label} (under construction)` : p.label}
-                        className="group absolute -translate-x-1/2 -translate-y-1/2 outline-none"
-                        style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                    >
-                        {!p.locked && <span className="absolute left-1/2 top-0 -z-10 size-16 -translate-x-1/2 animate-ping rounded-full bg-amber-300/40" />}
-                        <span
-                            className={`pin-anim mx-auto grid size-16 place-items-center rounded-full border-4 text-3xl shadow-xl transition-[scale] group-hover:scale-125 group-focus-visible:scale-125 ${
-                                p.locked ? 'border-slate-400 bg-slate-700 grayscale' : 'animate-[float_2.4s_ease-in-out_infinite] border-amber-300 bg-slate-900'
-                            }`}
+                    {/* war rings */}
+                    {conflicts.map((c) => {
+                        const d = districts.find((x) => x.slug === c.district_slug);
+                        if (!d || d.map_x == null || d.map_y == null || d.map_radius == null) return null;
+                        return (
+                            <div
+                                key={c.district_slug}
+                                className="pin-anim pointer-events-none absolute grid -translate-x-1/2 -translate-y-1/2 animate-pulse place-items-center rounded-full border-4 border-red-500 bg-red-500/15"
+                                style={{ left: `${d.map_x}%`, top: `${d.map_y}%`, width: `${d.map_radius * 2}%`, aspectRatio: '1' }}
+                                title={c.label ?? `Conflict in ${d.name}`}
+                            >
+                                <span className="rounded-full bg-red-600 px-3 py-0.5 text-sm font-bold text-white shadow-lg">⚔ {c.label ?? 'War'}</span>
+                            </div>
+                        );
+                    })}
+
+                    {dots && <WalkingDots counts={dots} />}
+
+                    {pins.map((p) => (
+                        <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => onPin(p)}
+                            aria-label={p.locked ? `${p.label} (under construction)` : p.label}
+                            className="group absolute -translate-x-1/2 -translate-y-1/2 outline-none"
+                            style={{ left: `${p.x}%`, top: `${p.y}%` }}
                         >
-                            {p.locked ? '🚧' : p.icon}
-                        </span>
-                        <span className="mt-1 block whitespace-nowrap rounded-full bg-slate-950/85 px-3 py-0.5 text-sm font-semibold text-white group-hover:bg-amber-400 group-hover:text-slate-950 group-focus-visible:bg-amber-400 group-focus-visible:text-slate-950">
-                            {p.label}
-                        </span>
-                    </button>
-                ))}
+                            {!p.locked && <span className="absolute left-1/2 top-0 -z-10 size-16 -translate-x-1/2 animate-ping rounded-full bg-amber-300/40" />}
+                            <span
+                                className={`pin-anim mx-auto grid size-16 place-items-center rounded-full border-4 text-3xl shadow-xl transition-[scale] group-hover:scale-125 group-focus-visible:scale-125 ${
+                                    p.locked ? 'border-slate-400 bg-slate-700 grayscale' : 'animate-[float_2.4s_ease-in-out_infinite] border-amber-300 bg-slate-900'
+                                }`}
+                            >
+                                {p.locked ? '🚧' : p.icon}
+                            </span>
+                            <span className="mt-1 block whitespace-nowrap rounded-full bg-slate-950/85 px-3 py-0.5 text-sm font-semibold text-white group-hover:bg-amber-400 group-hover:text-slate-950 group-focus-visible:bg-amber-400 group-focus-visible:text-slate-950">
+                                {p.label}
+                            </span>
+                        </button>
+                    ))}
+                </div>
             </div>
+
+            {dots && <Legend counts={dots} />}
         </div>
     );
 }

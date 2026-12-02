@@ -2,11 +2,15 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useState } from 'react';
 import TownMap, { phaseOf, type Pin } from '@/components/town-map';
 import { formatMoney } from '@/lib/format';
-import type { Character, Wallet } from '@/types/game';
+import type { ActiveConflict, Character, DotCounts, MapDistrict, MapLocation, Wallet } from '@/types/game';
 
 type Props = {
     character: Character;
     wallet: Wallet;
+    districts: MapDistrict[];
+    locations: MapLocation[]; // sent by MenuController, not used until pins are data-driven
+    dots: DotCounts;
+    active_conflicts: ActiveConflict[];
 };
 
 type Shared = { flash?: { status: string | null }; errors?: Record<string, string> };
@@ -20,7 +24,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * the map pins are the navigation, and the HUD replaces the top bar.
  * The plain player dashboard still lives at /dashboard.
  */
-export default function Menu({ character, wallet }: Props) {
+export default function Menu({ character, wallet, districts, dots, active_conflicts }: Props) {
     const { flash, errors } = usePage<Shared>().props;
     const [now, setNow] = useState(() => new Date());
     const [leaving, setLeaving] = useState(false);
@@ -67,7 +71,14 @@ export default function Menu({ character, wallet }: Props) {
         <>
             <Head title="Port Meridian" />
             <div className="fixed inset-0 z-40 bg-slate-950 text-white">
-                <TownMap phase={phase} onPin={onPin} />
+                <TownMap
+                    phase={phase}
+                    onPin={onPin}
+                    art="/images/town-map.jpg"
+                    districts={districts}
+                    dots={dots}
+                    conflicts={active_conflicts}
+                />
 
                 {/* player HUD */}
                 <header className="absolute left-3 top-3 z-10 flex items-center gap-3 rounded-l-full rounded-r-2xl border border-white/15 bg-slate-950/80 p-2 pr-5 backdrop-blur">

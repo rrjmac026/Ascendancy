@@ -98,3 +98,83 @@ export type Shop = {
     location?: string | null;
     items?: ShopListing[];
 };
+
+/** Town map data. Coordinates are percentages of the map image. */
+export type MapDistrict = {
+    slug: string;
+    name: string;
+    map_x: number | null;
+    map_y: number | null;
+    map_radius: number | null;
+};
+
+export type MapLocation = {
+    slug: string;
+    name: string;
+    type: string;
+    district_slug: string;
+    is_open: boolean;
+    map_x: number | null;
+    map_y: number | null;
+};
+
+export type FactionKind = 'civilian' | 'government' | 'police' | 'gang' | 'business';
+
+/** How many cosmetic walkers to show per faction kind. */
+export type DotCounts = Partial<Record<FactionKind, number>>;
+
+export type ActiveConflict = {
+    district_slug: string;
+    label?: string;
+};
+
+/** Factions (Phase 4). Money is in minor units. */
+export type FactionSummary = {
+    slug: string;
+    name: string;
+    type: string;
+    type_label: string;
+    description: string | null;
+    members: number;
+};
+
+export type FactionMine = {
+    faction_slug: string;
+    faction_name: string;
+    status: string; // 'pending' | 'active'
+};
+
+export type FactionTypeOption = { value: string; label: string };
+
+export type FactionDetail = {
+    slug: string;
+    name: string;
+    type: string;
+    type_label: string;
+    description: string | null;
+    founder_name: string | null;
+};
+
+export type FactionMember = {
+    membership_id: number;
+    character_name: string;
+    rank: string | null;
+    level: number;
+    is_me: boolean;
+    joined_at: string | null;
+};
+
+export type FactionApplication = {
+    membership_id: number;
+    character_name: string;
+    applied_at: string | null;
+};
+
+export type FactionMe = {
+    status: string | null; // 'pending' | 'active' | null
+    rank: string | null;
+    level: number;
+    can_approve: boolean;
+    can_kick: boolean;
+    can_withdraw: boolean;
+};

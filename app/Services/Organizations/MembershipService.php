@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Services\Organizations;
+
+use App\Exceptions\GameRuleException;
+use App\Models\Life\Character;
+use App\Models\Organizations\Faction;
+use App\Models\Organizations\FactionMembership;
+use App\Models\Organizations\FactionRank;
+use App\Services\Core\OutboxService;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+
+class MembershipService
+{
+    public function __construct(private readonly OutboxService $outbox) {}
+
+    public function activeMembership(Character $character, int $factionId): ?FactionMembership
+    {
+        return FactionMembership::with('rank')
+            ->where('faction_id', $factionId)
+            ->where('character_id', $character->id)
+            ->where('status', FactionMembership::ACTIVE)
+            ->first();
+    }
+
+    /** Throws unless the character is an active member whose rank grants the permission. */
+    public function requirePermission(Character $actor, int $factionId, string $permission): FactionMembership
+    {
+        $membership = $this->activeMembership($actor, $factionId);
+
+        if ($membership === null || $membership->rank === null || ! $membership->rank->can($permission)) {
+            throw new GameRuleException('You do not have permission to do that.');
+        }
+
+        return $membership;
+    }
+
+    public function apply(Character $character, Faction $faction): FactionMembership
+    {
+        try {
+            return DB::transaction(function () use ($character, $faction) {
+                Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
+
+                if (FactionMembership::where('active_character_id', $character->id)->exists()) {
+                    throw new GameRuleException('Leave or cancel your current organization first.');
+                }
+
+                $membership = FactionMembership::create([
+                    'faction_id' => $faction->id,
+                    'character_id' => $character->id,
+                    'status' => FactionMembership::PENDING,
+                    'active_character_id' => $character->id,
+                    'applied_at' => now(),
+                ]);
+
+                $this->outbox->record('organization.membership.applied', [
+                    'faction_id' => $faction->id,
+                    'character_id' => $character->id,
+                ], 'faction_membership', $membership->id);
+
+                return $membership;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw new GameRuleException('You already have a pending or active membership.');
+        }
+    }
+
+    public function approve(Character $actor, FactionMembership $membership): void
+    {
+        DB::transaction(function () use ($actor, $membership) {
+            $m = FactionMembership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
+            $this->requirePermission($actor, $m->faction_id, FactionRank::APPROVE_MEMBERS);
+
+            if ($m->status !== FactionMembership::PENDING) {
+                throw new GameRuleException('This application is no longer pending.');
+            }
+
+            $entryRank = FactionRank::where('faction_id', $m->faction_id)->orderBy('level')->firstOrFail();
+
+            $m->update([
+                'status' => FactionMembership::ACTIVE,
+                'rank_id' => $entryRank->id,
+                'joined_at' => now(),
+            ]);
+
+            $this->outbox->record('organization.membership.approved', [
+                'faction_id' => $m->faction_id,
+                'character_id' => $m->character_id,
+                'approved_by' => $actor->id,
+            ], 'faction_membership', $m->id);
+        });
+    }
+
+    public function reject(Character $actor, FactionMembership $membership): void
+    {
+        DB::transaction(function () use ($actor, $membership) {
+            $m = FactionMembership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
+            $this->requirePermission($actor, $m->faction_id, FactionRank::APPROVE_MEMBERS);
+
+            if ($m->status !== FactionMembership::PENDING) {
+                throw new GameRuleException('This application is no longer pending.');
+            }
+
+            $m->update([
+                'status' => FactionMembership::REJECTED,
+                'active_character_id' => null,
+                'left_at' => now(),
+            ]);
+        });
+    }
+
+    public function kick(Character $actor, FactionMembership $membership): void
+    {
+        DB::transaction(function () use ($actor, $membership) {
+            $target = FactionMembership::with('rank')->whereKey($membership->id)->lockForUpdate()->firstOrFail();
+            $mine = $this->requirePermission($actor, $target->faction_id, FactionRank::KICK);
+
+            if ($target->status !== FactionMembership::ACTIVE) {
+                throw new GameRuleException('That person is not an active member.');
+            }
+            if ($target->character_id === $actor->id) {
+                throw new GameRuleException('Use Leave to leave the organization.');
+            }
+            if (($target->rank?->level ?? 0) >= $mine->rank->level) {
+                throw new GameRuleException('You can only remove members ranked below you.');
+            }
+
+            $target->update([
+                'status' => FactionMembership::KICKED,
+                'active_character_id' => null,
+                'left_at' => now(),
+            ]);
+
+            $this->outbox->record('organization.membership.kicked', [
+                'faction_id' => $target->faction_id,
+                'character_id' => $target->character_id,
+                'kicked_by' => $actor->id,
+            ], 'faction_membership', $target->id);
+        });
+    }
+
+    /** Leaves an organization, or cancels a pending application. */
+    public function leave(Character $character): void
+    {
+        DB::transaction(function () use ($character) {
+            $m = FactionMembership::with('rank')
+                ->where('active_character_id', $character->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($m === null) {
+                throw new GameRuleException('You are not in an organization.');
+            }
+
+            if ($m->status === FactionMembership::PENDING) {
+                $m->update(['status' => FactionMembership::CANCELLED, 'active_character_id' => null, 'left_at' => now()]);
+
+                return;
+            }
+
+            if (($m->rank?->level ?? 0) >= FactionRank::LEADER_LEVEL) {
+                throw new GameRuleException('Leaders cannot leave yet. Leadership succession comes later.');
+            }
+
+            $m->update(['status' => FactionMembership::LEFT, 'active_character_id' => null, 'left_at' => now()]);
+
+            $this->outbox->record('organization.membership.left', [
+                'faction_id' => $m->faction_id,
+                'character_id' => $character->id,
+            ], 'faction_membership', $m->id);
+        });
+    }
+}

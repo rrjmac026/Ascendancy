@@ -2,15 +2,16 @@
 
 use App\Http\Controllers\Auth\WebAuthController;
 use App\Http\Controllers\Core\DashboardController;
+use App\Http\Controllers\Core\MenuController;
 use App\Http\Controllers\Economy\WalletController;
+use App\Http\Controllers\Items\InventoryController;
 use App\Http\Controllers\Items\ShopController;
 use App\Http\Controllers\Life\ActivityController;
 use App\Http\Controllers\Life\CharacterController;
 use App\Http\Controllers\Life\JobController;
+use App\Http\Controllers\Organizations\FactionController;
 use App\Http\Middleware\EnsureHasCharacter;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Items\InventoryController;
-use App\Http\Controllers\Core\MenuController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -63,6 +64,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/shops/{shop:slug}/buy', [ShopController::class, 'buy'])
             ->middleware('throttle:30,1')
             ->name('shops.buy');
+
         // Inventory
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
         Route::post('/inventory/{item:slug}/use', [InventoryController::class, 'use'])
@@ -71,6 +73,33 @@ Route::middleware('auth')->group(function () {
         Route::post('/inventory/{item:slug}/discard', [InventoryController::class, 'discard'])
             ->middleware('throttle:30,1')
             ->name('inventory.discard');
+
+        // Factions
+        Route::get('/factions', [FactionController::class, 'index'])->name('factions.index');
+        Route::get('/factions/create', [FactionController::class, 'create'])->name('factions.create');
+        Route::post('/factions', [FactionController::class, 'store'])
+            ->middleware('throttle:5,1')
+            ->name('factions.store');
+        Route::delete('/factions/membership', [FactionController::class, 'leave'])->name('factions.leave');
+        Route::post('/factions/memberships/{membership}/approve', [FactionController::class, 'approve'])
+            ->middleware('throttle:60,1')
+            ->name('factions.approve');
+        Route::post('/factions/memberships/{membership}/reject', [FactionController::class, 'reject'])
+            ->middleware('throttle:60,1')
+            ->name('factions.reject');
+        Route::post('/factions/memberships/{membership}/kick', [FactionController::class, 'kick'])
+            ->middleware('throttle:30,1')
+            ->name('factions.kick');
+        Route::get('/factions/{faction:slug}', [FactionController::class, 'show'])->name('factions.show');
+        Route::post('/factions/{faction:slug}/apply', [FactionController::class, 'apply'])
+            ->middleware('throttle:10,1')
+            ->name('factions.apply');
+        Route::post('/factions/{faction:slug}/deposit', [FactionController::class, 'deposit'])
+            ->middleware('throttle:30,1')
+            ->name('factions.deposit');
+        Route::post('/factions/{faction:slug}/withdraw', [FactionController::class, 'withdraw'])
+            ->middleware('throttle:30,1')
+            ->name('factions.withdraw');
 
         Route::get('/menu', MenuController::class)->name('menu');
     });
