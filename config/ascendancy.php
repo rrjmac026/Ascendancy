@@ -53,4 +53,18 @@ return [
         'process_batch_limit' => 200,
         'max_attempts' => 5,
     ],
+
+    'conflict' => [
+        'declaration_cost' => 100_000,   // minor units (1,000.00 ASD), burned from the faction treasury
+        'prep_minutes' => 5,             // time before fighting starts
+        'active_minutes' => 15,          // length of the fighting phase
+        'cooldown_minutes' => 60,        // between declarations by the same faction
+        'min_members' => 1,              // active members needed to declare (raise for live play)
+        'action_energy_cost' => 10,      // energy per war action
+        'influence_gain' => 100,         // district influence the winner gains
+        'influence_loss' => 50,          // district influence the loser loses
+        'influence_weight_divisor' => 4, // existing influence counts for 1/4 in the final tally
+        'process_batch_limit' => 100,
+        'max_attempts' => 5,
+    ],
 ];

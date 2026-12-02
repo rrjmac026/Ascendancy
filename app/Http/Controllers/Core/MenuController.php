@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Core;
 
+use App\Enums\Conflict\ConflictStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CharacterResource;
 use App\Http\Resources\WalletResource;
+use App\Models\Conflict\Conflict;
 use App\Models\World\District;
 use App\Models\World\Location;
 use Illuminate\Http\Request;
@@ -47,14 +49,24 @@ class MenuController extends Controller
             ])
             ->values();
 
+        $conflicts = Conflict::query()
+            ->with('district:id,slug')
+            ->where('status', '!=', ConflictStatus::Resolved->value)
+            ->whereHas('district', fn ($q) => $q->where('city_id', $cityId))
+            ->get()
+            ->map(fn (Conflict $c) => [
+                'district_slug' => $c->district->slug,
+                'label' => $c->phase() === 'preparation' ? 'Tension' : 'War',
+            ])
+            ->values();
+
         return Inertia::render('menu', [
             'character' => (new CharacterResource($character))->resolve(),
             'wallet' => (new WalletResource($wallet))->resolve(),
             'districts' => $districts,
             'locations' => $locations,
             'dots' => $this->dotCounts(),
-            // Stub until Phase 6 (conflicts). Each entry: ['district_slug' => 'old-harbor', 'label' => 'Gang war'].
-            'active_conflicts' => [],
+            'active_conflicts' => $conflicts,
         ]);
     }
 

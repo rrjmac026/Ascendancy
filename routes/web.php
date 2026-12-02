@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Business\BusinessController;
 use App\Http\Controllers\Business\MarketController;
 use App\Http\Controllers\Business\StorefrontController;
+use App\Http\Controllers\Conflict\ConflictController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -156,5 +157,15 @@ Route::middleware('auth')->group(function () {
             ->name('market.buy');
 
         Route::get('/menu', MenuController::class)->name('menu');
+
+                // Conflicts
+        Route::get('/conflicts', [ConflictController::class, 'index'])->name('conflicts.index');
+        Route::post('/conflicts', [ConflictController::class, 'store'])
+            ->middleware('throttle:5,1')
+            ->name('conflicts.store');
+        Route::get('/conflicts/{conflict}', [ConflictController::class, 'show'])->name('conflicts.show');
+        Route::post('/conflicts/{conflict}/fight', [ConflictController::class, 'fight'])
+            ->middleware('throttle:30,1')
+            ->name('conflicts.fight');
     });
 });

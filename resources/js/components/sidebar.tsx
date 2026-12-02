@@ -67,6 +67,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
         title: 'Society',
         items: [
             { href: '/factions', label: 'Factions', icon: '🏴' },
+            { href: '/conflicts', label: 'Conflicts', icon: '⚔️' },
         ],
     },
 ];

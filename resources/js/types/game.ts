@@ -237,3 +237,65 @@ export type MarketListing = {
     available: number;
     is_mine: boolean;
 };
+
+/** Conflicts (Phase 6). */
+export type ConflictFaction = { slug: string; name: string };
+
+export type ConflictRow = {
+    id: number;
+    attacker: ConflictFaction;
+    defender: ConflictFaction;
+    district: string;
+    phase: 'preparation' | 'active' | 'ending' | 'resolved';
+    seconds_left: number;
+    attacker_score: number;
+    defender_score: number;
+    winner_name: string | null;
+};
+
+export type ConflictDistrict = {
+    slug: string;
+    name: string;
+    leaders: { faction_name: string; points: number }[];
+};
+
+export type ConflictSummary = {
+    outcome: 'attacker_victory' | 'defender_victory' | 'stalemate';
+    attacker_total: number;
+    defender_total: number;
+    attacker_combat: number;
+    defender_combat: number;
+    attacker_influence: number;
+    defender_influence: number;
+    influence_gain: number;
+    influence_loss: number;
+    top_character: string | null;
+    participants: number;
+};
+
+export type ConflictDetail = {
+    id: number;
+    district: string;
+    phase: 'preparation' | 'active' | 'ending' | 'resolved';
+    seconds_left: number;
+    attacker: { slug: string; name: string; score: number };
+    defender: { slug: string; name: string; score: number };
+    winner_name: string | null;
+    summary: ConflictSummary | null;
+};
+
+export type ConflictMe = {
+    side: 'attacker' | 'defender' | null;
+    can_fight: boolean;
+    energy_cost: number;
+    points: number;
+    actions: number;
+};
+
+export type ConflictContributor = {
+    character_name: string;
+    faction_name: string;
+    points: number;
+    actions: number;
+    is_me: boolean;
+};
