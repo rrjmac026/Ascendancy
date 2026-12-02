@@ -19,6 +19,8 @@ use App\Http\Controllers\Business\BusinessController;
 use App\Http\Controllers\Business\MarketController;
 use App\Http\Controllers\Business\StorefrontController;
 use App\Http\Controllers\Conflict\ConflictController;
+use App\Http\Controllers\Conflict\ArmyController;
+use App\Http\Controllers\Life\HomeController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -158,6 +160,9 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/menu', MenuController::class)->name('menu');
 
+        Route::get('/home', [HomeController::class, 'choose'])->name('home.choose');
+        Route::post('/home', [HomeController::class, 'claim'])->middleware('throttle:10,1')->name('home.claim');
+
                 // Conflicts
         Route::get('/conflicts', [ConflictController::class, 'index'])->name('conflicts.index');
         Route::post('/conflicts', [ConflictController::class, 'store'])
@@ -167,5 +172,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/conflicts/{conflict}/fight', [ConflictController::class, 'fight'])
             ->middleware('throttle:30,1')
             ->name('conflicts.fight');
+
+        Route::post('/army/recruit', [ArmyController::class, 'recruit'])->middleware('throttle:20,1')->name('army.recruit');
+        Route::post('/conflicts/{conflict}/troops', [ArmyController::class, 'send'])->middleware('throttle:30,1')->name('conflicts.troops');
     });
 });

@@ -123,9 +123,25 @@ export type FactionKind = 'civilian' | 'government' | 'police' | 'gang' | 'busin
 /** How many cosmetic walkers to show per faction kind. */
 export type DotCounts = Partial<Record<FactionKind, number>>;
 
+/** Troops still travelling to a district, starting from the home of whoever sent them. */
+export type TroopMarch = {
+    side: 'attacker' | 'defender';
+    troops: number;
+    seconds_left: number;
+    total_seconds: number;
+    from_x: number | null;
+    from_y: number | null;
+};
+
 export type ActiveConflict = {
+    id: number;
     district_slug: string;
     label?: string;
+    attacker_name: string;
+    defender_name: string;
+    attacker_troops: number;
+    defender_troops: number;
+    marches: TroopMarch[];
 };
 
 /** Factions (Phase 4). Money is in minor units. */
@@ -267,6 +283,12 @@ export type ConflictSummary = {
     defender_combat: number;
     attacker_influence: number;
     defender_influence: number;
+    attacker_troops_sent: number;
+    defender_troops_sent: number;
+    attacker_troops_left: number;
+    defender_troops_left: number;
+    troop_weight: number;
+    influence_divisor: number;
     influence_gain: number;
     influence_loss: number;
     top_character: string | null;
@@ -278,8 +300,8 @@ export type ConflictDetail = {
     district: string;
     phase: 'preparation' | 'active' | 'ending' | 'resolved';
     seconds_left: number;
-    attacker: { slug: string; name: string; score: number };
-    defender: { slug: string; name: string; score: number };
+    attacker: { slug: string; name: string; score: number; troops: number };
+    defender: { slug: string; name: string; score: number; troops: number };
     winner_name: string | null;
     summary: ConflictSummary | null;
 };
@@ -290,6 +312,16 @@ export type ConflictMe = {
     energy_cost: number;
     points: number;
     actions: number;
+};
+
+export type ConflictArmy = {
+    reserve: number;
+    can_send: boolean;
+    can_recruit: boolean;
+    troop_cost: number; // minor units per troop
+    max_recruit: number;
+    travel_seconds: number;
+    marching: { side: 'attacker' | 'defender'; troops: number; seconds_left: number }[];
 };
 
 export type ConflictContributor = {

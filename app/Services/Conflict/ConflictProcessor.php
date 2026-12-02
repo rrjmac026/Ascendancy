@@ -6,13 +6,15 @@ use App\Enums\Conflict\ConflictStatus;
 use App\Models\Conflict\Conflict;
 use App\Models\Conflict\ConflictContribution;
 use App\Models\Conflict\DistrictInfluence;
+use App\Models\Conflict\FactionReserve;
+use App\Models\Conflict\TroopMovement;
 use App\Services\Core\OutboxService;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Advances a conflict through its lifecycle exactly once per step.
+ * Advances a conflict exactly once per step: lands troops, runs battle rounds, resolves.
  * Safe to retry: the row is locked and its state re-checked.
- * If the scheduler was down, a conflict past its end time goes straight from preparation to resolved.
+ * If the scheduler was down, missed battle rounds are caught up (bounded) and an overdue conflict is resolved.
  */
 class ConflictProcessor
 {
@@ -23,12 +25,18 @@ class ConflictProcessor
         DB::transaction(function () use ($conflictId) {
             $c = Conflict::whereKey($conflictId)->lockForUpdate()->first();
 
-            if (! $c || $c->status === ConflictStatus::Resolved || now()->lessThan($c->starts_at)) {
+            if (! $c || $c->status === ConflictStatus::Resolved) {
+                return;
+            }
+
+            $this->landArrivals($c);
+
+            if (now()->lessThan($c->starts_at)) {
                 return;
             }
 
             if ($c->status === ConflictStatus::Preparation) {
-                $c->update(['status' => ConflictStatus::Active]);
+                $c->update(['status' => ConflictStatus::Active, 'last_tick_at' => $c->starts_at]);
 
                 $this->outbox->record('conflict.started', [
                     'conflict_id' => $c->id,
@@ -36,10 +44,73 @@ class ConflictProcessor
                 ], 'conflict', $c->id);
             }
 
+            $this->battle($c);
+
             if (now()->greaterThanOrEqualTo($c->ends_at)) {
                 $this->resolve($c);
             }
         });
+    }
+
+    /** Troops whose travel time is over join their side. */
+    private function landArrivals(Conflict $c): void
+    {
+        $due = TroopMovement::where('conflict_id', $c->id)
+            ->whereNull('arrived_at')
+            ->where('arrives_at', '<=', now())
+            ->lockForUpdate()
+            ->get();
+
+        if ($due->isEmpty()) {
+            return;
+        }
+
+        $attackers = 0;
+        $defenders = 0;
+        foreach ($due as $move) {
+            if ($move->faction_id === $c->attacker_faction_id) {
+                $attackers += $move->troops;
+            } else {
+                $defenders += $move->troops;
+            }
+            $move->update(['arrived_at' => now()]);
+        }
+
+        $c->update([
+            'attacker_troops' => $c->attacker_troops + $attackers,
+            'defender_troops' => $c->defender_troops + $defenders,
+        ]);
+    }
+
+    /** One round per tick: both sides hit each other at the same time. Needs troops on both sides. */
+    private function battle(Conflict $c): void
+    {
+        $tick = max(1, (int) config('ascendancy.conflict.tick_seconds', 60));
+        $from = $c->last_tick_at ?? $c->starts_at;
+        $until = now()->lessThan($c->ends_at) ? now() : $c->ends_at;
+
+        $ticks = intdiv($until->getTimestamp() - $from->getTimestamp(), $tick);
+        if ($ticks <= 0) {
+            return;
+        }
+        $ticks = min($ticks, max(1, (int) config('ascendancy.conflict.max_catchup_ticks', 20)));
+
+        $rate = (float) config('ascendancy.conflict.troop_casualty_rate', 0.15);
+        $a = $c->attacker_troops;
+        $d = $c->defender_troops;
+
+        for ($i = 0; $i < $ticks && $a > 0 && $d > 0; $i++) {
+            $aKills = min($d, max(1, (int) round($a * $rate * random_int(70, 130) / 100)));
+            $dKills = min($a, max(1, (int) round($d * $rate * random_int(70, 130) / 100)));
+            $a -= $dKills;
+            $d -= $aKills;
+        }
+
+        $c->update([
+            'attacker_troops' => $a,
+            'defender_troops' => $d,
+            'last_tick_at' => $from->copy()->addSeconds($ticks * $tick),
+        ]);
     }
 
     private function resolve(Conflict $c): void
@@ -47,19 +118,26 @@ class ConflictProcessor
         $divisor = max(1, (int) config('ascendancy.conflict.influence_weight_divisor', 4));
         $gain = (int) config('ascendancy.conflict.influence_gain', 100);
         $loss = (int) config('ascendancy.conflict.influence_loss', 50);
+        $weight = (int) config('ascendancy.conflict.troop_weight', 3);
 
         $aInfluence = $this->influence($c->district_id, $c->attacker_faction_id);
         $dInfluence = $this->influence($c->district_id, $c->defender_faction_id);
 
-        // Combat is not the only dimension: existing presence in the district counts too.
-        $aTotal = $c->attacker_score + intdiv($aInfluence, $divisor);
-        $dTotal = $c->defender_score + intdiv($dInfluence, $divisor);
+        $aAlive = $c->attacker_troops;
+        $dAlive = $c->defender_troops;
+
+        // Combat is not the only dimension: presence in the district and troops on the ground count too.
+        $aTotal = $c->attacker_score + intdiv($aInfluence, $divisor) + $aAlive * $weight;
+        $dTotal = $c->defender_score + intdiv($dInfluence, $divisor) + $dAlive * $weight;
 
         $winnerId = null;
         $loserId = null;
         $outcome = 'stalemate';
 
-        if ($c->attacker_score > 0 || $c->defender_score > 0) {
+        $anyEffort = $c->attacker_score > 0 || $c->defender_score > 0
+            || $c->attacker_troops_sent > 0 || $c->defender_troops_sent > 0;
+
+        if ($anyEffort) {
             // Ties go to the defender.
             if ($aTotal > $dTotal) {
                 $winnerId = $c->attacker_faction_id;
@@ -75,6 +153,21 @@ class ConflictProcessor
             $this->adjustInfluence($c->district_id, $loserId, -$loss);
         }
 
+        // Survivors, and anyone still marching, go home to their reserve.
+        $stillMarching = TroopMovement::where('conflict_id', $c->id)->whereNull('arrived_at')->lockForUpdate()->get();
+        $aHome = $aAlive;
+        $dHome = $dAlive;
+        foreach ($stillMarching as $move) {
+            if ($move->faction_id === $c->attacker_faction_id) {
+                $aHome += $move->troops;
+            } else {
+                $dHome += $move->troops;
+            }
+            $move->update(['arrived_at' => now()]);
+        }
+        $this->returnToReserve($c->attacker_faction_id, $aHome);
+        $this->returnToReserve($c->defender_faction_id, $dHome);
+
         $top = ConflictContribution::with('character:id,name')
             ->where('conflict_id', $c->id)
             ->orderByDesc('points')
@@ -85,6 +178,8 @@ class ConflictProcessor
             'winner_faction_id' => $winnerId,
             'resolved_at' => now(),
             'active_district_id' => null,
+            'attacker_troops' => 0,
+            'defender_troops' => 0,
             'summary' => [
                 'outcome' => $outcome,
                 'attacker_total' => $aTotal,
@@ -93,6 +188,12 @@ class ConflictProcessor
                 'defender_combat' => $c->defender_score,
                 'attacker_influence' => $aInfluence,
                 'defender_influence' => $dInfluence,
+                'attacker_troops_sent' => $c->attacker_troops_sent,
+                'defender_troops_sent' => $c->defender_troops_sent,
+                'attacker_troops_left' => $aAlive,
+                'defender_troops_left' => $dAlive,
+                'troop_weight' => $weight,
+                'influence_divisor' => $divisor,
                 'influence_gain' => $winnerId ? $gain : 0,
                 'influence_loss' => $winnerId ? $loss : 0,
                 'top_character' => $top?->character?->name,
@@ -106,6 +207,16 @@ class ConflictProcessor
             'winner_faction_id' => $winnerId,
             'outcome' => $outcome,
         ], 'conflict', $c->id);
+    }
+
+    private function returnToReserve(int $factionId, int $troops): void
+    {
+        if ($troops <= 0) {
+            return;
+        }
+
+        FactionReserve::firstOrCreate(['faction_id' => $factionId], ['troops' => 0]);
+        FactionReserve::where('faction_id', $factionId)->increment('troops', $troops);
     }
 
     private function influence(int $districtId, int $factionId): int

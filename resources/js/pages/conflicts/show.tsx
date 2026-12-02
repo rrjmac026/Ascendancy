@@ -1,15 +1,18 @@
 import { Link, router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import GameLayout from '@/layouts/game-layout';
-import type { ConflictContributor, ConflictDetail, ConflictMe } from '@/types/game';
+import { formatMoney } from '@/lib/format';
+import type { ConflictArmy, ConflictContributor, ConflictDetail, ConflictMe } from '@/types/game';
 
 type Props = {
     conflict: ConflictDetail;
     me: ConflictMe;
+    army: ConflictArmy;
     contributors: ConflictContributor[];
 };
 
 const card = 'rounded-xl border border-slate-800 bg-slate-900 p-5';
+const field = 'mt-1 w-28 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-400';
 
 const PHASE: Record<ConflictDetail['phase'], string> = {
     preparation: 'Preparation: fighting has not started',
@@ -24,7 +27,201 @@ function formatLeft(total: number): string {
     return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-export default function ConflictShow({ conflict, me, contributors }: Props) {
+function ArmyCard({ conflict, me, army }: { conflict: ConflictDetail; me: ConflictMe; army: ConflictArmy }) {
+    const [sendCount, setSendCount] = useState(Math.min(10, army.reserve) || 1);
+    const [recruitCount, setRecruitCount] = useState(10);
+    // One key per attempt: a double-click can't recruit twice, and a success gives the next attempt a new key.
+    const [key, setKey] = useState(() => crypto.randomUUID());
+    const [busy, setBusy] = useState(false);
+
+    function send(e: FormEvent) {
+        e.preventDefault();
+        router.post(
+            `/conflicts/${conflict.id}/troops`,
+            { troops: sendCount },
+            { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+        );
+    }
+
+    function recruit(e: FormEvent) {
+        e.preventDefault();
+        router.post(
+            '/army/recruit',
+            { count: recruitCount },
+            {
+                preserveScroll: true,
+                headers: { 'Idempotency-Key': key },
+                onStart: () => setBusy(true),
+                onSuccess: () => setKey(crypto.randomUUID()),
+                onFinish: () => setBusy(false),
+            },
+        );
+    }
+
+    const mySide = me.side;
+
+    return (
+        <div className={card}>
+            <h2 className="text-lg font-semibold">Your army</h2>
+            <p className="mt-1 text-sm text-slate-400">
+                Reserve: <span className="font-mono font-bold text-amber-400">{army.reserve}</span> troops. Troops you send take{' '}
+                {formatLeft(army.travel_seconds)} to arrive. Survivors come home when the conflict ends.
+            </p>
+
+            {army.marching.length > 0 && (
+                <ul className="mt-3 space-y-1 text-sm">
+                    {army.marching.map((m, i) => (
+                        <li key={i} className={m.side === mySide ? 'text-amber-300' : 'text-slate-400'}>
+                            🪖 {m.troops} {m.side === 'attacker' ? conflict.attacker.name : conflict.defender.name} troops arrive in {formatLeft(m.seconds_left)}
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            {army.can_send && (
+                <form onSubmit={send} className="mt-4 flex flex-wrap items-end gap-3">
+                    <div>
+                        <label htmlFor="send" className="block text-sm font-medium">
+                            Send troops
+                        </label>
+                        <input
+                            id="send"
+                            type="number"
+                            min={1}
+                            max={Math.max(1, army.reserve)}
+                            value={sendCount}
+                            onChange={(e) => setSendCount(Math.max(1, Number(e.target.value) || 1))}
+                            className={field}
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={busy || army.reserve < sendCount}
+                        className="rounded-md bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-400 disabled:opacity-40"
+                    >
+                        🪖 Send to {conflict.district}
+                    </button>
+                    {army.reserve < sendCount && <p className="text-xs text-slate-500">Not enough troops in reserve.</p>}
+                </form>
+            )}
+
+            {army.can_recruit && (
+                <form onSubmit={recruit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-800 pt-4">
+                    <div>
+                        <label htmlFor="recruit" className="block text-sm font-medium">
+                            Recruit troops
+                        </label>
+                        <input
+                            id="recruit"
+                            type="number"
+                            min={1}
+                            max={army.max_recruit}
+                            value={recruitCount}
+                            onChange={(e) => setRecruitCount(Math.min(army.max_recruit, Math.max(1, Number(e.target.value) || 1)))}
+                            className={field}
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded-md bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40"
+                    >
+                        Recruit ({formatMoney(recruitCount * army.troop_cost)})
+                    </button>
+                    <p className="w-full text-xs text-slate-500">
+                        {formatMoney(army.troop_cost)} per troop, paid from the faction treasury. Up to {army.max_recruit} at a time.
+                    </p>
+                </form>
+            )}
+
+            {!army.can_send && !army.can_recruit && (
+                <p className="mt-3 text-xs text-slate-500">Only officers and leaders can send troops. Only leaders can recruit them.</p>
+            )}
+        </div>
+    );
+}
+
+function Breakdown({ conflict }: { conflict: ConflictDetail }) {
+    const s = conflict.summary;
+    if (!s) return null;
+
+    const rows = [
+        {
+            name: conflict.attacker.name,
+            combat: s.attacker_combat,
+            influence: Math.floor(s.attacker_influence / s.influence_divisor),
+            rawInfluence: s.attacker_influence,
+            troops: s.attacker_troops_left,
+            sent: s.attacker_troops_sent,
+            total: s.attacker_total,
+            won: s.outcome === 'attacker_victory',
+        },
+        {
+            name: conflict.defender.name,
+            combat: s.defender_combat,
+            influence: Math.floor(s.defender_influence / s.influence_divisor),
+            rawInfluence: s.defender_influence,
+            troops: s.defender_troops_left,
+            sent: s.defender_troops_sent,
+            total: s.defender_total,
+            won: s.outcome === 'defender_victory',
+        },
+    ];
+
+    return (
+        <div className={card}>
+            <h2 className="text-lg font-semibold">Result</h2>
+            <p className="mt-1 text-sm">
+                {s.outcome === 'stalemate'
+                    ? 'Stalemate. Nobody fought and nobody sent troops, so nothing changed.'
+                    : `${conflict.winner_name} won ${conflict.district}.`}
+            </p>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {rows.map((r) => (
+                    <div key={r.name} className={`rounded-lg border p-3 text-sm ${r.won ? 'border-amber-400 bg-amber-400/5' : 'border-slate-800 bg-slate-950'}`}>
+                        <p className="font-semibold">
+                            {r.name} {r.won && <span className="text-amber-400">· winner</span>}
+                        </p>
+                        <dl className="mt-2 space-y-1 font-mono text-xs">
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-slate-400">Fight points</dt>
+                                <dd>{r.combat}</dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-slate-400">Influence ({r.rawInfluence} ÷ {s.influence_divisor})</dt>
+                                <dd>{r.influence}</dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-slate-400">
+                                    Troops alive ({r.troops}/{r.sent} sent × {s.troop_weight})
+                                </dt>
+                                <dd>{r.troops * s.troop_weight}</dd>
+                            </div>
+                            <div className="flex justify-between gap-2 border-t border-slate-800 pt-1 text-sm font-bold text-amber-400">
+                                <dt>Total</dt>
+                                <dd>{r.total}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                ))}
+            </div>
+
+            {s.influence_gain > 0 && (
+                <p className="mt-3 text-xs text-slate-400">
+                    Winner gains {s.influence_gain} influence here. Loser loses up to {s.influence_loss}. Surviving troops went back to their reserves.
+                </p>
+            )}
+            {s.top_character && (
+                <p className="mt-1 text-xs text-slate-400">
+                    Top fighter: {s.top_character} · {s.participants} took part.
+                </p>
+            )}
+        </div>
+    );
+}
+
+export default function ConflictShow({ conflict, me, army, contributors }: Props) {
     const [left, setLeft] = useState(conflict.seconds_left);
     const [busy, setBusy] = useState(false);
     const done = conflict.phase === 'resolved';
@@ -40,17 +237,16 @@ export default function ConflictShow({ conflict, me, contributors }: Props) {
         return () => clearInterval(id);
     }, [done]);
 
-    // Refresh scores and phase while the conflict is still going.
+    // Refresh scores, troops and phase while the conflict is still going.
     useEffect(() => {
         if (done) return;
-        const id = setInterval(() => router.reload({ only: ['conflict', 'me', 'contributors'] }), 8000);
+        const id = setInterval(() => router.reload({ only: ['conflict', 'me', 'army', 'contributors'] }), 8000);
         return () => clearInterval(id);
     }, [done]);
 
     const a = conflict.attacker.score;
     const d = conflict.defender.score;
     const pct = a + d === 0 ? 50 : Math.round((a / (a + d)) * 100);
-    const s = conflict.summary;
 
     function fight() {
         router.post(`/conflicts/${conflict.id}/fight`, {}, {
@@ -89,8 +285,26 @@ export default function ConflictShow({ conflict, me, contributors }: Props) {
                         <div className="mt-1 flex h-3 overflow-hidden rounded-full bg-sky-500/70">
                             <div className="bg-red-500 transition-all" style={{ width: `${pct}%` }} />
                         </div>
+                        {!done && (
+                            <p className="mt-2 flex justify-between text-xs text-slate-400">
+                                <span>🪖 {conflict.attacker.troops} on the ground</span>
+                                <span>🪖 {conflict.defender.troops} on the ground</span>
+                            </p>
+                        )}
                     </div>
                 </div>
+
+                {!done && (
+                    <div className={card}>
+                        <h2 className="text-lg font-semibold">How winning works</h2>
+                        <p className="mt-1 text-sm text-slate-400">
+                            When the fighting timer ends, each side's power is <strong className="text-slate-200">fight points</strong> +{' '}
+                            <strong className="text-slate-200">a quarter of its district influence</strong> +{' '}
+                            <strong className="text-slate-200">3 for every troop still alive</strong>. The higher power wins, and ties go to the defender.
+                            Every minute, troops on both sides kill each other, so send them early and send enough. Winners gain influence, losers lose some.
+                        </p>
+                    </div>
+                )}
 
                 {me.side && !done && (
                     <div className={card}>
@@ -116,40 +330,9 @@ export default function ConflictShow({ conflict, me, contributors }: Props) {
                     </div>
                 )}
 
-                {done && s && (
-                    <div className={card}>
-                        <h2 className="text-lg font-semibold">Result</h2>
-                        <p className="mt-1 text-sm">
-                            {s.outcome === 'stalemate'
-                                ? 'Stalemate. Nobody fought, so nothing changed.'
-                                : `${conflict.winner_name} won ${conflict.district}.`}
-                        </p>
-                        <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                                <dt className="text-xs text-slate-400">{conflict.attacker.name}</dt>
-                                <dd className="font-mono">
-                                    {s.attacker_combat} combat + {s.attacker_total - s.attacker_combat} from influence = {s.attacker_total}
-                                </dd>
-                            </div>
-                            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                                <dt className="text-xs text-slate-400">{conflict.defender.name}</dt>
-                                <dd className="font-mono">
-                                    {s.defender_combat} combat + {s.defender_total - s.defender_combat} from influence = {s.defender_total}
-                                </dd>
-                            </div>
-                        </dl>
-                        {s.influence_gain > 0 && (
-                            <p className="mt-3 text-xs text-slate-400">
-                                Winner gains {s.influence_gain} influence here. Loser loses up to {s.influence_loss}.
-                            </p>
-                        )}
-                        {s.top_character && (
-                            <p className="mt-1 text-xs text-slate-400">
-                                Top fighter: {s.top_character} · {s.participants} took part.
-                            </p>
-                        )}
-                    </div>
-                )}
+                {me.side && !done && <ArmyCard conflict={conflict} me={me} army={army} />}
+
+                {done && <Breakdown conflict={conflict} />}
 
                 <div className={card}>
                     <h2 className="text-lg font-semibold">Top fighters</h2>

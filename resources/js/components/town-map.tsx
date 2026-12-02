@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { router } from '@inertiajs/react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActiveConflict, DotCounts, FactionKind, MapDistrict } from '@/types/game';
 
 export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
@@ -186,6 +187,88 @@ function Legend({ counts }: { counts: DotCounts }) {
     );
 }
 
+/* ---------- war: troops marching to a district ---------- */
+
+const clamp = (n: number) => Math.min(98, Math.max(2, n));
+
+/**
+ * Marching troops walk from the home of whoever sent them to the district.
+ * If the sender has no known home, they come in from the screen edge instead.
+ */
+function Marches({ conflicts, districts }: { conflicts: ActiveConflict[]; districts: MapDistrict[] }) {
+    const base = useRef(Date.now());
+    const [, setTick] = useState(0);
+
+    // New numbers from the server: restart the local clock.
+    useEffect(() => {
+        base.current = Date.now();
+    }, [conflicts]);
+
+    useEffect(() => {
+        const id = setInterval(() => setTick((t) => t + 1), 1000);
+        return () => clearInterval(id);
+    }, []);
+
+    const elapsed = (Date.now() - base.current) / 1000;
+
+    const items = conflicts.flatMap((c) => {
+        const d = districts.find((x) => x.slug === c.district_slug);
+        if (!d || d.map_x == null || d.map_y == null) return [];
+        const r = d.map_radius ?? 8;
+        const cx = d.map_x;
+        const cy = d.map_y;
+
+        return c.marches.flatMap((m, i) => {
+            const left = Math.max(0, m.seconds_left - elapsed);
+            if (left <= 0) return [];
+
+            const dir = m.side === 'attacker' ? -1 : 1;
+            const sx = m.from_x ?? clamp(cx + dir * r * 2.6);
+            const sy = m.from_y ?? clamp(cy + dir * r * 1.5 * (16 / 9));
+            const p = 1 - left / m.total_seconds;
+
+            return [{ key: `${c.id}-${i}`, side: m.side, troops: m.troops, sx, sy, cx, cy, x: sx + (cx - sx) * p, y: sy + (cy - sy) * p }];
+        });
+    });
+
+    return (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+            {/* the route each group is taking */}
+            <svg className="absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                {items.map((m) => (
+                    <line
+                        key={m.key}
+                        x1={m.sx}
+                        y1={m.sy}
+                        x2={m.cx}
+                        y2={m.cy}
+                        stroke={m.side === 'attacker' ? '#ef4444' : '#0ea5e9'}
+                        strokeWidth={2}
+                        strokeDasharray="6 6"
+                        strokeOpacity={0.7}
+                        vectorEffect="non-scaling-stroke"
+                    />
+                ))}
+            </svg>
+
+            {items.map((m) => (
+                <span
+                    key={m.key}
+                    className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white px-2 py-0.5 text-xs font-bold text-white shadow-lg transition-[left,top] duration-1000 ease-linear ${
+                        m.side === 'attacker' ? 'bg-red-600' : 'bg-sky-600'
+                    }`}
+                    style={{ left: `${m.x}%`, top: `${m.y}%` }}
+                >
+                    🪖 {m.troops}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 3;
+
 type Props = {
     pins?: Pin[];
     phase: Phase;
@@ -203,18 +286,56 @@ type Props = {
 export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts = [], dots, conflicts = [] }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
     const lit = phase === 'night' || phase === 'dusk';
+    const [zoom, setZoom] = useState(1.4);
+    // Where the middle of the screen sits on the map, so zooming keeps the same spot in view.
+    const focus = useRef({ x: 0.5, y: 0.5 });
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const el = scroller.current;
-        if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-    }, []);
+        if (!el) return;
+        el.scrollLeft = focus.current.x * el.scrollWidth - el.clientWidth / 2;
+        el.scrollTop = focus.current.y * el.scrollHeight - el.clientHeight / 2;
+    }, [zoom]);
+
+    function changeZoom(next: number) {
+        const el = scroller.current;
+        if (el && el.scrollWidth > 0 && el.scrollHeight > 0) {
+            focus.current = {
+                x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
+                y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
+            };
+        }
+        setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 100) / 100)));
+    }
+
+    // Keep the map live: always poll, faster while a war is on, and sleep while the tab is hidden.
+    // Polling even with no war is what lets a brand-new declaration appear without a page reload.
+    const warOn = conflicts.length > 0;
+    useEffect(() => {
+        const refresh = () => {
+            if (document.visibilityState === 'visible') router.reload({ only: ['active_conflicts'] });
+        };
+        const id = setInterval(refresh, warOn ? 3_000 : 6_000);
+        document.addEventListener('visibilitychange', refresh);
+
+        return () => {
+            clearInterval(id);
+            document.removeEventListener('visibilitychange', refresh);
+        };
+    }, [warOn]);
 
     return (
         <div className="absolute inset-0">
             <div ref={scroller} className="absolute inset-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <style>{`@keyframes float{50%{transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.pin-anim{animation:none!important}}`}</style>
                 {/* Always 16:9 and always covers the screen, so percent-positioned pins stay glued to the art. */}
-                <div className="relative" style={{ width: 'max(100vw, 177.78dvh)', height: 'max(56.25vw, 100dvh)' }}>
+                <div
+                    className="relative"
+                    style={{
+                        width: `calc(max(100vw, 177.78dvh) * ${zoom})`,
+                        height: `calc(max(56.25vw, 100dvh) * ${zoom})`,
+                    }}
+                >
                     {art ? (
                         <img src={art} alt="" className="absolute inset-0 size-full select-none object-cover" draggable={false} />
                     ) : (
@@ -270,15 +391,24 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                         if (!d || d.map_x == null || d.map_y == null || d.map_radius == null) return null;
                         return (
                             <div
-                                key={c.district_slug}
+                                key={c.id}
                                 className="pin-anim pointer-events-none absolute grid -translate-x-1/2 -translate-y-1/2 animate-pulse place-items-center rounded-full border-4 border-red-500 bg-red-500/15"
                                 style={{ left: `${d.map_x}%`, top: `${d.map_y}%`, width: `${d.map_radius * 2}%`, aspectRatio: '1' }}
-                                title={c.label ?? `Conflict in ${d.name}`}
+                                title={`${c.attacker_name} vs ${c.defender_name} in ${d.name}`}
                             >
-                                <span className="rounded-full bg-red-600 px-3 py-0.5 text-sm font-bold text-white shadow-lg">⚔ {c.label ?? 'War'}</span>
+                                <span className="flex flex-col items-center gap-1">
+                                    <span className="rounded-full bg-red-600 px-3 py-0.5 text-sm font-bold text-white shadow-lg">⚔ {c.label ?? 'War'}</span>
+                                    <span className="whitespace-nowrap rounded-full bg-slate-950/85 px-2 py-0.5 text-xs font-semibold text-white">
+                                        <span className="text-red-300">{c.attacker_name} 🪖{c.attacker_troops}</span>
+                                        <span className="mx-1 text-slate-500">vs</span>
+                                        <span className="text-sky-300">🪖{c.defender_troops} {c.defender_name}</span>
+                                    </span>
+                                </span>
                             </div>
                         );
                     })}
+
+                    {warOn && <Marches conflicts={conflicts} districts={districts} />}
 
                     {dots && <WalkingDots counts={dots} />}
 
@@ -309,6 +439,36 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
             </div>
 
             {dots && <Legend counts={dots} />}
+
+            {/* zoom */}
+            <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-xl border border-white/15 bg-slate-950/85 text-white shadow-lg backdrop-blur">
+                <button
+                    type="button"
+                    onClick={() => changeZoom(zoom + 0.25)}
+                    disabled={zoom >= MAX_ZOOM}
+                    aria-label="Zoom in"
+                    className="px-4 py-2 text-xl font-bold hover:bg-amber-400 hover:text-slate-950 disabled:opacity-40"
+                >
+                    +
+                </button>
+                <button
+                    type="button"
+                    onClick={() => changeZoom(zoom - 0.25)}
+                    disabled={zoom <= MIN_ZOOM}
+                    aria-label="Zoom out"
+                    className="border-t border-white/15 px-4 py-2 text-xl font-bold hover:bg-amber-400 hover:text-slate-950 disabled:opacity-40"
+                >
+                    −
+                </button>
+                <button
+                    type="button"
+                    onClick={() => changeZoom(1.4)}
+                    aria-label="Reset zoom"
+                    className="border-t border-white/15 px-4 py-2 text-sm hover:bg-amber-400 hover:text-slate-950"
+                >
+                    ⟲
+                </button>
+            </div>
         </div>
     );
 }

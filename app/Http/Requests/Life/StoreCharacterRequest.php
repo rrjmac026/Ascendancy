@@ -19,6 +19,15 @@ class StoreCharacterRequest extends FormRequest
                 "regex:/^[A-Za-z][A-Za-z0-9 _'-]+$/",
                 'unique:characters,name',
             ],
+            'home' => ['required', 'string', 'exists:locations,slug'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'home.required' => 'Pick a house on the map to live in.',
+            'home.exists' => 'That house does not exist.',
         ];
     }
 }

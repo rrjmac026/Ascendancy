@@ -16,6 +16,7 @@ class Conflict extends Model
         'attacker_faction_id', 'defender_faction_id', 'district_id', 'declared_by_character_id',
         'status', 'idempotency_key', 'attacker_score', 'defender_score', 'winner_faction_id',
         'starts_at', 'ends_at', 'resolved_at', 'attempts', 'summary', 'active_district_id',
+        'attacker_troops', 'defender_troops', 'attacker_troops_sent', 'defender_troops_sent', 'last_tick_at',
     ];
 
     protected function casts(): array
@@ -24,9 +25,14 @@ class Conflict extends Model
             'status' => ConflictStatus::class,
             'attacker_score' => 'integer',
             'defender_score' => 'integer',
+            'attacker_troops' => 'integer',
+            'defender_troops' => 'integer',
+            'attacker_troops_sent' => 'integer',
+            'defender_troops_sent' => 'integer',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'resolved_at' => 'datetime',
+            'last_tick_at' => 'datetime',
             'attempts' => 'integer',
             'summary' => 'array',
         ];
@@ -60,6 +66,11 @@ class Conflict extends Model
     public function contributions(): HasMany
     {
         return $this->hasMany(ConflictContribution::class);
+    }
+
+    public function movements(): HasMany
+    {
+        return $this->hasMany(TroopMovement::class);
     }
 
     /** What the clock says, regardless of whether the scheduler has caught up yet. */

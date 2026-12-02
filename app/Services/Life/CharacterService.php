@@ -19,9 +19,10 @@ class CharacterService
         private readonly WalletService $wallets,
         private readonly TransferService $transfers,
         private readonly OutboxService $outbox,
+        private readonly HomeService $homes,
     ) {}
 
-    /** Everyone starts as an ordinary person: base stats, a wallet, and starter cash. */
+    /** Everyone starts as an ordinary person: base stats, a wallet, starter cash and a house of their choice. */
     public function create(User $user, array $data): Character
     {
         if ($user->character()->exists()) {
@@ -42,6 +43,9 @@ class CharacterService
                 'status' => CharacterStatus::Active,
             ]);
 
+            // Moves the character into the chosen house (and its district). If the house is taken, everything rolls back.
+            $this->homes->claim($character, $data['home']);
+
             foreach (config('ascendancy.character.starting_stats') as $key => $value) {
                 $character->stats()->create(['key' => $key, 'value' => $value]);
             }
@@ -60,9 +64,10 @@ class CharacterService
             $this->outbox->record('character.created', [
                 'character_id' => $character->id,
                 'name' => $character->name,
+                'home' => $data['home'],
             ], 'character', $character->id);
 
-            return $character->load(['city', 'district', 'stats']);
+            return $character->refresh()->load(['city', 'district', 'stats']);
         });
     }
 }

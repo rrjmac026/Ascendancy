@@ -19,20 +19,23 @@ export default function GameErrorBanner() {
         return null;
     }
 
+    // Fixed to the screen, so it is visible wherever the page is scrolled.
     return (
-        <div
-            role="alert"
-            className="flex items-start justify-between gap-4 rounded-lg border border-red-900 bg-red-950/60 px-4 py-3 text-sm text-red-200"
-        >
-            <span>{message}</span>
-            <button
-                type="button"
-                onClick={() => setDismissed(message)}
-                className="text-red-300 hover:text-red-100"
-                aria-label="Dismiss"
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-3">
+            <div
+                role="alert"
+                className="pointer-events-auto flex w-full max-w-xl items-start justify-between gap-4 rounded-lg border border-red-800 bg-red-950/95 px-4 py-3 text-sm text-red-100 shadow-2xl backdrop-blur"
             >
-                ✕
-            </button>
+                <span>{message}</span>
+                <button
+                    type="button"
+                    onClick={() => setDismissed(message)}
+                    className="text-red-300 hover:text-red-100"
+                    aria-label="Dismiss"
+                >
+                    ✕
+                </button>
+            </div>
         </div>
     );
 }

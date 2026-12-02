@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\CharacterResource;
 use App\Http\Resources\WalletResource;
 use App\Models\Conflict\Conflict;
+use App\Models\Conflict\TroopMovement;
 use App\Models\World\District;
 use App\Models\World\Location;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -16,11 +18,25 @@ use Inertia\Response;
 /** The town-map menu. Same props as the dashboard, plus map data. */
 class MenuController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request): Response|RedirectResponse
     {
-        $character = $request->user()->character()->with(['city', 'district', 'stats'])->firstOrFail();
+        $character = $request->user()->character()->with(['city', 'district', 'stats', 'home'])->firstOrFail();
+
+        // Characters made before houses existed pick one first.
+        if ($character->home === null) {
+            return redirect()->route('home.choose');
+        }
+
         $wallet = $character->wallets()->with('currency')->firstOrFail();
         $cityId = $character->city->id;
+        $home = $character->home;
+
+        // A partial reload (the map refreshing itself) only needs the war data.
+        $conflicts = $this->conflicts($cityId);
+
+        if ($request->header('X-Inertia-Partial-Data') === 'active_conflicts') {
+            return Inertia::render('menu', ['active_conflicts' => $conflicts]);
+        }
 
         $districts = District::query()
             ->where('city_id', $cityId)
@@ -47,17 +63,10 @@ class MenuController extends Controller
                 'map_x' => $l->map_x !== null ? (float) $l->map_x : null,
                 'map_y' => $l->map_y !== null ? (float) $l->map_y : null,
             ])
-            ->values();
-
-        $conflicts = Conflict::query()
-            ->with('district:id,slug')
-            ->where('status', '!=', ConflictStatus::Resolved->value)
-            ->whereHas('district', fn ($q) => $q->where('city_id', $cityId))
-            ->get()
-            ->map(fn (Conflict $c) => [
-                'district_slug' => $c->district->slug,
-                'label' => $c->phase() === 'preparation' ? 'Tension' : 'War',
-            ])
+            // The "My Apartment" pin follows the player's own house.
+            ->map(fn (array $row) => $row['slug'] === 'riverside-apartments'
+                ? [...$row, 'name' => 'My Home', 'is_open' => true, 'map_x' => $home->map_x, 'map_y' => $home->map_y]
+                : $row)
             ->values();
 
         return Inertia::render('menu', [
@@ -68,6 +77,41 @@ class MenuController extends Controller
             'dots' => $this->dotCounts(),
             'active_conflicts' => $conflicts,
         ]);
+    }
+
+    /**
+     * Open wars in this city. Each march starts at the home of the character who sent the troops.
+     *
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function conflicts(int $cityId)
+    {
+        return Conflict::query()
+            ->with(['district:id,slug', 'attacker:id,name', 'defender:id,name', 'movements.sentBy.home'])
+            ->where('status', '!=', ConflictStatus::Resolved->value)
+            ->whereHas('district', fn ($q) => $q->where('city_id', $cityId))
+            ->get()
+            ->map(fn (Conflict $c) => [
+                'id' => $c->id,
+                'district_slug' => $c->district->slug,
+                'label' => $c->phase() === 'preparation' ? 'Tension' : 'War',
+                'attacker_name' => $c->attacker->name,
+                'defender_name' => $c->defender->name,
+                'attacker_troops' => $c->attacker_troops,
+                'defender_troops' => $c->defender_troops,
+                'marches' => $c->movements
+                    ->filter(fn (TroopMovement $m) => $m->arrived_at === null)
+                    ->map(fn (TroopMovement $m) => [
+                        'side' => $m->faction_id === $c->attacker_faction_id ? 'attacker' : 'defender',
+                        'troops' => $m->troops,
+                        'seconds_left' => max(0, (int) ceil(now()->diffInSeconds($m->arrives_at, false))),
+                        'total_seconds' => max(1, (int) $m->created_at->diffInSeconds($m->arrives_at)),
+                        'from_x' => $m->sentBy?->home?->map_x,
+                        'from_y' => $m->sentBy?->home?->map_y,
+                    ])
+                    ->values(),
+            ])
+            ->values();
     }
 
     /**

@@ -10,10 +10,17 @@ type Props = {
 const input = 'w-full rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-sm';
 const button = 'rounded-md bg-amber-500 px-4 py-2 text-sm font-medium text-slate-950 disabled:opacity-50';
 
+// crypto.randomUUID only exists on https or localhost.
+const newKey = () =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
 export default function AdminIndex({ stats, activities }: Props) {
     const [grant, setGrant] = useState({ character_name: '', amount: '', reason: '' });
     const [reasons, setReasons] = useState<Record<number, string>>({});
     const [busy, setBusy] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
 
     const cards = [
         { label: 'Users', value: stats.users },
@@ -23,10 +30,12 @@ export default function AdminIndex({ stats, activities }: Props) {
 
     const submitGrant = (e: React.FormEvent) => {
         e.preventDefault();
-        router.post('/admin/grant-money', { ...grant, idempotency_key: crypto.randomUUID() }, {
+        setErrors({});
+        router.post('/admin/grant-money', { ...grant, idempotency_key: newKey() }, {
             preserveScroll: true,
             onStart: () => setBusy(true),
             onFinish: () => setBusy(false),
+            onError: (errs) => setErrors(errs),
             onSuccess: () => setGrant({ character_name: '', amount: '', reason: '' }),
         });
     };
@@ -34,6 +43,8 @@ export default function AdminIndex({ stats, activities }: Props) {
     const complete = (id: number) => {
         router.post(`/admin/activities/${id}/complete`, { reason: reasons[id] ?? '' }, { preserveScroll: true });
     };
+
+    const errorList = Object.values(errors);
 
     return (
         <GameLayout title="Admin">
@@ -55,12 +66,19 @@ export default function AdminIndex({ stats, activities }: Props) {
                     <form onSubmit={submitGrant} className="mt-4 grid gap-3 md:grid-cols-4">
                         <input className={input} placeholder="Character name" value={grant.character_name}
                             onChange={(e) => setGrant({ ...grant, character_name: e.target.value })} />
-                        <input className={input} placeholder="Amount (25.50)" inputMode="decimal" value={grant.amount}
+                        <input className={input} placeholder="Amount (25.50, no commas)" inputMode="decimal" value={grant.amount}
                             onChange={(e) => setGrant({ ...grant, amount: e.target.value })} />
-                        <input className={input} placeholder="Reason" value={grant.reason}
+                        <input className={input} placeholder="Reason (min 5 characters)" value={grant.reason}
                             onChange={(e) => setGrant({ ...grant, reason: e.target.value })} />
-                        <button className={button} disabled={busy}>Grant</button>
+                        <button className={button} disabled={busy}>{busy ? 'Granting...' : 'Grant'}</button>
                     </form>
+                    {errorList.length > 0 && (
+                        <ul role="alert" className="mt-3 space-y-1 text-sm text-red-300">
+                            {errorList.map((m, i) => (
+                                <li key={i}>{m}</li>
+                            ))}
+                        </ul>
+                    )}
                 </section>
 
                 <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 md:col-span-3">

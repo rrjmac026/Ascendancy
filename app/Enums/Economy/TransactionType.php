@@ -22,4 +22,5 @@ enum TransactionType: string
     case BusinessDeposit = 'business_deposit';
     case BusinessWithdrawal = 'business_withdrawal';
     case ConflictDeclaration = 'conflict_declaration';
+    case TroopRecruitment = 'troop_recruitment';
 }

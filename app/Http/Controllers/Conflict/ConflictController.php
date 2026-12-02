@@ -13,6 +13,7 @@ use App\Models\Organizations\Faction;
 use App\Models\Organizations\FactionMembership;
 use App\Models\Organizations\FactionRank;
 use App\Models\World\District;
+use App\Services\Conflict\ArmyService;
 use App\Services\Conflict\ConflictService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -113,7 +114,7 @@ class ConflictController extends Controller
         return redirect()->route('conflicts.show', $conflict)->with('status', 'Conflict declared. Prepare your forces.');
     }
 
-    public function show(Request $request, Conflict $conflict): Response
+    public function show(Request $request, Conflict $conflict, ArmyService $army): Response
     {
         $character = $request->user()->character;
         $conflict->load(['attacker:id,name,slug', 'defender:id,name,slug', 'district:id,name', 'winner:id,name']);
@@ -147,8 +148,18 @@ class ConflictController extends Controller
                 'district' => $conflict->district->name,
                 'phase' => $phase,
                 'seconds_left' => $conflict->secondsLeft(),
-                'attacker' => ['slug' => $conflict->attacker->slug, 'name' => $conflict->attacker->name, 'score' => $conflict->attacker_score],
-                'defender' => ['slug' => $conflict->defender->slug, 'name' => $conflict->defender->name, 'score' => $conflict->defender_score],
+                'attacker' => [
+                    'slug' => $conflict->attacker->slug,
+                    'name' => $conflict->attacker->name,
+                    'score' => $conflict->attacker_score,
+                    'troops' => $conflict->attacker_troops,
+                ],
+                'defender' => [
+                    'slug' => $conflict->defender->slug,
+                    'name' => $conflict->defender->name,
+                    'score' => $conflict->defender_score,
+                    'troops' => $conflict->defender_troops,
+                ],
                 'winner_name' => $conflict->winner?->name,
                 'summary' => $conflict->summary,
             ],
@@ -159,6 +170,7 @@ class ConflictController extends Controller
                 'points' => (int) ($own?->points ?? 0),
                 'actions' => (int) ($own?->actions ?? 0),
             ],
+            'army' => $army->panel($character, $conflict),
             'contributors' => $contributions->take(10)->map(fn (ConflictContribution $c) => [
                 'character_name' => $c->character->name,
                 'faction_name' => $c->faction->name,

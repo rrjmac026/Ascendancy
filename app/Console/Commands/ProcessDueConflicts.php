@@ -11,17 +11,15 @@ class ProcessDueConflicts extends Command
 {
     protected $signature = 'conflicts:process {--limit= : Max conflicts to dispatch this run}';
 
-    protected $description = 'Find conflicts that need to start or be resolved and queue them.';
+    protected $description = 'Queue every open conflict: land troops, run battle rounds, start and resolve.';
 
     public function handle(): int
     {
         $limit = (int) ($this->option('limit') ?: config('ascendancy.conflict.process_batch_limit'));
 
+        // Open conflicts are processed every run: troops can land during preparation and battle rounds tick during fighting.
         $ids = Conflict::query()
-            ->where(function ($q) {
-                $q->where(fn ($w) => $w->where('status', ConflictStatus::Preparation->value)->where('starts_at', '<=', now()))
-                    ->orWhere(fn ($w) => $w->where('status', ConflictStatus::Active->value)->where('ends_at', '<=', now()));
-            })
+            ->where('status', '!=', ConflictStatus::Resolved->value)
             ->where('attempts', '<', (int) config('ascendancy.conflict.max_attempts'))
             ->orderBy('starts_at')
             ->limit($limit)

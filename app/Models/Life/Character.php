@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 class Character extends Model
 {
     protected $fillable = [
-        'user_id', 'name', 'city_id', 'district_id', 'location_id',
+        'user_id', 'name', 'city_id', 'district_id', 'location_id', 'home_location_id',
         'status', 'energy', 'energy_updated_at',
     ];
 
@@ -49,6 +49,12 @@ class Character extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /** The house this character lives in. */
+    public function home(): BelongsTo
+    {
+        return $this->belongsTo(Location::class, 'home_location_id');
     }
 
     // Named "stats" (not "attributes") to avoid clashing with Eloquent's $attributes.

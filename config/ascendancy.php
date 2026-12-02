@@ -66,5 +66,14 @@ return [
         'influence_weight_divisor' => 4, // existing influence counts for 1/4 in the final tally
         'process_batch_limit' => 100,
         'max_attempts' => 5,
+
+        // Troops (map war)
+        'troop_cost' => 5_000,           // minor units per troop (50.00 ASD), burned from the faction treasury
+        'troop_max_recruit' => 100,      // troops per recruit action
+        'troop_travel_seconds' => 60,    // time for troops to reach the district
+        'troop_weight' => 3,             // each surviving troop adds this much to the final tally
+        'troop_casualty_rate' => 0.15,   // share of a side's troops killed per battle tick (randomised 70-130%)
+        'tick_seconds' => 60,            // one battle round per minute
+        'max_catchup_ticks' => 20,       // bounded catch-up after downtime
     ],
 ];
