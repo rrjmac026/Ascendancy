@@ -52,7 +52,8 @@ export default function CreateCharacter({ houses }: Props) {
                     <div>
                         <p className="block text-sm font-medium">Choose your home</p>
                         <p className="mt-1 text-xs text-slate-500">
-                            Click a free house on the map. Each house holds one person, so pick the one you like. {free} of {houses.length} are free.
+                            Click a free house on the map (use + / − to zoom, scroll to move around). Most houses hold one person; apartments and
+                            large buildings hold more. {free} of {houses.length} are free.
                         </p>
                         <div className="mt-2">
                             <HousePicker houses={houses} value={data.home} onChange={(slug) => setData('home', slug)} />

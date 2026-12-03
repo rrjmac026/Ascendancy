@@ -1,21 +1,30 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { ActiveConflict, DotCounts, FactionKind, MapDistrict } from '@/types/game';
 
 export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
+
+/** The world is a GRID x GRID set of 16:9 tiles. World coordinates run 0..WORLD on both axes. */
+export const GRID = 3;
+export const WORLD = GRID * 100;
+
+/** world coordinate -> CSS percent of the whole map */
+const pct = (v: number) => `${(v / WORLD) * 100}%`;
+
+/** public/images/map/<name>.jpg, laid out row by row */
+const TILES: string[][] = [
+    ['nw', 'north', 'ne'],
+    ['west', 'center', 'east'],
+    ['sw', 'south', 'se'],
+];
 
 export type Pin = {
     id: string;
     label: string;
     icon: string;
-    /** position on the 1600x900 map, in percent */
+    /** world position (0..300), the center tile is 100..200 */
     x: number;
     y: number;
-    /** building look (only used by the built-in SVG art) */
-    w: number;
-    h: number;
-    color: string;
-    roof: string;
     href?: string;
     /** roadmap phase it unlocks in; makes the pin a locked "under construction" site */
     locked?: number;
@@ -35,23 +44,17 @@ const TINT: Record<Phase, string> = {
     night: 'bg-indigo-950/65',
 };
 
-// Positions match /images/town-map.jpg (percent of the image).
-// Add `slug: '<location slug>'` to a pin to let the database control it (check WorldSeeder for real slugs).
+// World positions (0..300). Pins with a `slug` take their position from the database; the rest use these.
 export const TOWN_PINS: Pin[] = [
-    { id: 'activities', slug: 'community-gym', label: 'Park & Gym', icon: '🏃', x: 71, y: 44, w: 120, h: 70, color: '#d9d2c0', roof: '#3f8f5a', href: '/activities' },
-    { id: 'jobs', slug: 'employment-office', label: 'Job Center', icon: '💼', x: 57.8, y: 12, w: 150, h: 90, color: '#c9d6e8', roof: '#2d5a8a', href: '/jobs' },
-    { id: 'bank', slug: 'central-bank', label: 'Meridian Bank', icon: '🏦', x: 21, y: 13, w: 140, h: 100, color: '#eadfbe', roof: '#8a6a2d', href: '/wallet' },
-    { id: 'home', slug: 'riverside-apartments', label: 'My Apartment', icon: '🏠', x: 17.5, y: 33, w: 130, h: 90, color: '#e0b9a0', roof: '#8a3b2e' },
-    { id: 'shops', slug: 'riverside-market', label: 'Riverside Market', icon: '🛒', x: 31, y: 13, w: 160, h: 70, color: '#f0c6d8', roof: '#b0386b', href: '/shops' },
-    { id: 'biz', label: 'Business District', icon: '🏢', x: 69.4, y: 12, w: 150, h: 70, color: '#9aa6bd', roof: '#4b5670', href: '/businesses' },
-    { id: 'factions', label: 'Faction Row', icon: '🏴', x: 76, y: 84, w: 120, h: 60, color: '#8f8aa3', roof: '#4a4560', href: '/factions' },
-    { id: 'law', slug: 'central-police', label: 'Police Precinct', icon: '🚔', x: 71, y: 66, w: 130, h: 65, color: '#9db0c4', roof: '#33506e', locked: 5 },
-    { id: 'hall', slug: 'city-hall', label: 'City Hall', icon: '🏛️', x: 50, y: 36, w: 140, h: 80, color: '#cfc9b8', roof: '#6b6350', locked: 7 },
-];
-
-const TREES: [number, number][] = [
-    [60, 120], [110, 300], [420, 90], [560, 330], [950, 120], [1010, 300], [1400, 120],
-    [1480, 330], [520, 470], [880, 450], [1330, 470], [180, 780], [1500, 780], [940, 800],
+    { id: 'activities', slug: 'community-gym', label: 'Park & Gym', icon: '🏃', x: 125.6, y: 137.1, href: '/activities' },
+    { id: 'jobs', slug: 'employment-office', label: 'Job Center', icon: '💼', x: 245.8, y: 76.5, href: '/jobs' },
+    { id: 'bank', slug: 'central-bank', label: 'Meridian Bank', icon: '🏦', x: 246.7, y: 23.9, href: '/wallet' },
+    { id: 'home', slug: 'riverside-apartments', label: 'My Apartment', icon: '🏠', x: 82.5, y: 111.6 },
+    { id: 'shops', slug: 'riverside-market', label: 'Riverside Market', icon: '🛒', x: 109.5, y: 164.2, href: '/shops' },
+    { id: 'biz', label: 'Business District', icon: '🏢', x: 216, y: 24, href: '/businesses' },
+    { id: 'factions', label: 'Faction Row', icon: '🏴', x: 116.6, y: 194.5, href: '/factions' },
+    { id: 'law', slug: 'central-police', label: 'Police Precinct', icon: '🚔', x: 279, y: 33.5, locked: 5 },
+    { id: 'hall', slug: 'city-hall', label: 'City Hall', icon: '🏛️', x: 285.3, y: 63.8, locked: 7 },
 ];
 
 /* ---------- walking dots (cosmetic only, animated client-side) ---------- */
@@ -69,14 +72,23 @@ const KINDS: Record<FactionKind, { label: string; color: string; clip?: string }
 
 type Point = [number, number];
 
-// Road routes in map percent, matching /images/town-map.jpg. Redo if the image changes.
-const PATHS: Point[][] = [
+// Road routes as percent of the CENTER tile, matching center.jpg. Shifted into world coordinates below.
+const CENTER_ROADS: Point[][] = [
     [[0, 23], [100, 23]], // main road, top
     [[38, 23], [38, 100]], // left-center vertical road
     [[79, 23], [79, 85]], // right vertical road
     [[11, 27], [11, 68]], // far-left vertical road
     [[38, 56.5], [79, 56.5]], // road below the plaza
     [[49.7, 0], [49.7, 23]], // top vertical road
+];
+
+// Road routes in world coordinates (0..300), following the main roads of the world map.
+const PATHS: Point[][] = [
+    [[12, 94], [300, 94]], // main east-west road
+    [[99, 0], [99, 260]], // west vertical road
+    [[206, 0], [206, 250]], // central vertical road
+    [[271, 0], [271, 170]], // east vertical road
+    [[18, 177], [206, 177]], // southern road
 ];
 
 const PATH_LENGTHS = PATHS.map((path) =>
@@ -118,7 +130,7 @@ function WalkingDots({ counts }: { counts: DotCounts }) {
                     kind,
                     path,
                     offset: frac(i + 7) * PATH_LENGTHS[path] * 2,
-                    speed: 3 + frac(i + 13) * 3, // map-percent per second
+                    speed: 3 + frac(i + 13) * 3, // world units per second
                     lane: (frac(i + 29) - 0.5) * 1.6,
                 });
             }
@@ -137,8 +149,8 @@ function WalkingDots({ counts }: { counts: DotCounts }) {
                 const el = refs.current[i];
                 if (!el) return;
                 const [x, y] = pointAt(w.path, w.offset + (reduce ? 0 : seconds * w.speed));
-                el.style.left = `${x + w.lane}%`;
-                el.style.top = `${y + w.lane}%`;
+                el.style.left = pct(x + w.lane);
+                el.style.top = pct(y + w.lane);
             });
             if (!reduce) raf = requestAnimationFrame(tick);
         };
@@ -189,11 +201,11 @@ function Legend({ counts }: { counts: DotCounts }) {
 
 /* ---------- war: troops marching to a district ---------- */
 
-const clamp = (n: number) => Math.min(98, Math.max(2, n));
+const clamp = (n: number) => Math.min(WORLD - 2, Math.max(2, n));
 
 /**
  * Marching troops walk from the home of whoever sent them to the district.
- * If the sender has no known home, they come in from the screen edge instead.
+ * If the sender has no known home, they come in from the edge of the district instead.
  */
 function Marches({ conflicts, districts }: { conflicts: ActiveConflict[]; districts: MapDistrict[] }) {
     const base = useRef(Date.now());
@@ -234,7 +246,7 @@ function Marches({ conflicts, districts }: { conflicts: ActiveConflict[]; distri
     return (
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
             {/* the route each group is taking */}
-            <svg className="absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <svg className="absolute inset-0 size-full" viewBox={`0 0 ${WORLD} ${WORLD}`} preserveAspectRatio="none">
                 {items.map((m) => (
                     <line
                         key={m.key}
@@ -257,7 +269,7 @@ function Marches({ conflicts, districts }: { conflicts: ActiveConflict[]; distri
                     className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white px-2 py-0.5 text-xs font-bold text-white shadow-lg transition-[left,top] duration-1000 ease-linear ${
                         m.side === 'attacker' ? 'bg-red-600' : 'bg-sky-600'
                     }`}
-                    style={{ left: `${m.x}%`, top: `${m.y}%` }}
+                    style={{ left: pct(m.x), top: pct(m.y) }}
                 >
                     🪖 {m.troops}
                 </span>
@@ -319,7 +331,7 @@ function BattleFx({ conflicts, districts }: { conflicts: ActiveConflict[]; distr
                 <span
                     key={p.key}
                     className={`absolute whitespace-nowrap rounded-full bg-slate-950/85 px-2 py-0.5 text-sm font-bold shadow-lg ${p.cls}`}
-                    style={{ left: `${p.x}%`, top: `${p.y}%`, animation: 'fx-rise 3.5s ease-out forwards' }}
+                    style={{ left: pct(p.x), top: pct(p.y), animation: 'fx-rise 3.5s ease-out forwards' }}
                 >
                     {p.text}
                 </span>
@@ -335,16 +347,19 @@ const hueOf = (s: string) => {
     return h;
 };
 
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 3;
+// Zoom 1 = one tile fills the screen. 1/GRID shows the whole world at once.
+const MIN_ZOOM = 0.34;
+const MAX_ZOOM = 2;
+const DEFAULT_ZOOM = 1.4;
+const ZOOM_STEP = 1.3;
 
 type Props = {
     pins?: Pin[];
     phase: Phase;
     onPin: (pin: Pin) => void;
-    /** optional painted map (e.g. /images/town-map.jpg, 16:9). Replaces the built-in SVG; pin positions stay the same. */
-    art?: string;
-    /** district centers/radii for war rings */
+    /** world position (0..300) to center on at start and on reset; defaults to the middle of the world */
+    focus?: { x: number; y: number };
+    /** district centers/radii in world coordinates, for control and war rings */
     districts?: MapDistrict[];
     /** cosmetic walkers per faction kind; omit to show none */
     dots?: DotCounts;
@@ -352,19 +367,21 @@ type Props = {
     conflicts?: ActiveConflict[];
 };
 
-export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts = [], dots, conflicts = [] }: Props) {
+export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPoint, districts = [], dots, conflicts = [] }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
-    const lit = phase === 'night' || phase === 'dusk';
-    const [zoom, setZoom] = useState(1.4);
-    // Where the middle of the screen sits on the map, so zooming keeps the same spot in view.
-    const focus = useRef({ x: 0.5, y: 0.5 });
+    const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+        // Buttons, labels and walkers shrink as you zoom out (and never grow past normal size).
+    const uiScale = Math.min(1, Math.max(0.4, Math.sqrt(zoom / DEFAULT_ZOOM)));
+    const [resetKey, setResetKey] = useState(0);
+    // Where the middle of the screen sits on the map (0..1), so zooming keeps the same spot in view.
+    const focus = useRef({ x: (focusPoint?.x ?? WORLD / 2) / WORLD, y: (focusPoint?.y ?? WORLD / 2) / WORLD });
 
     useLayoutEffect(() => {
         const el = scroller.current;
         if (!el) return;
         el.scrollLeft = focus.current.x * el.scrollWidth - el.clientWidth / 2;
         el.scrollTop = focus.current.y * el.scrollHeight - el.clientHeight / 2;
-    }, [zoom]);
+    }, [zoom, resetKey]);
 
     function changeZoom(next: number) {
         const el = scroller.current;
@@ -375,6 +392,12 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
             };
         }
         setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 100) / 100)));
+    }
+
+    function resetView() {
+        focus.current = { x: (focusPoint?.x ?? WORLD / 2) / WORLD, y: (focusPoint?.y ?? WORLD / 2) / WORLD };
+        setZoom(DEFAULT_ZOOM);
+        setResetKey((k) => k + 1);
     }
 
     // Keep the map live: always poll, faster while a war is on, and sleep while the tab is hidden.
@@ -407,63 +430,36 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
         <div className="absolute inset-0">
             <div ref={scroller} className="absolute inset-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <style>{`@keyframes float{50%{transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.pin-anim{animation:none!important}}`}</style>
-                {/* Always 16:9 and always covers the screen, so percent-positioned pins stay glued to the art. */}
+                {/* The whole world: GRID x GRID tiles, always 16:9, each tile as big as the old single map. */}
                 <div
                     className="relative"
-                    style={{
-                        width: `calc(max(100vw, 177.78dvh) * ${zoom})`,
-                        height: `calc(max(56.25vw, 100dvh) * ${zoom})`,
-                    }}
+                    style={
+                        {
+                            width: `calc(max(100vw, 177.78dvh) * ${zoom * GRID})`,
+                            height: `calc(max(56.25vw, 100dvh) * ${zoom * GRID})`,
+                            '--ui': uiScale,
+                        } as CSSProperties
+                    }
                 >
-                    {art ? (
-                        <img src={art} alt="" className="absolute inset-0 size-full select-none object-cover" draggable={false} />
-                    ) : (
-                        <svg viewBox="0 0 1600 900" className="absolute inset-0 size-full" aria-hidden="true">
-                            <defs>
-                                <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0" stopColor="#68b862" />
-                                    <stop offset="1" stopColor="#4a9a52" />
-                                </linearGradient>
-                            </defs>
-                            <rect width="1600" height="900" fill="url(#grass)" />
-                            <ellipse cx="280" cy="250" rx="220" ry="120" fill="#7ccb72" />
-                            {/* river + bridge */}
-                            <path d="M-20 640 C 300 560, 520 720, 860 650 S 1380 520, 1640 600" stroke="#3f95cc" strokeWidth="130" fill="none" />
-                            <path d="M-20 640 C 300 560, 520 720, 860 650 S 1380 520, 1640 600" stroke="#67bde8" strokeWidth="104" fill="none" />
-                            {/* roads */}
-                            <path d="M-20 340 H1640" stroke="#6b7080" strokeWidth="58" />
-                            <path d="M-20 340 H1640" stroke="#e8d98a" strokeWidth="3" strokeDasharray="22 18" />
-                            <path d="M860 -20 V920" stroke="#6b7080" strokeWidth="50" />
-                            <path d="M-20 835 H1640" stroke="#6b7080" strokeWidth="44" />
-                            <rect x="815" y="585" width="90" height="130" rx="6" fill="#a9835a" stroke="#7d5d3a" strokeWidth="4" />
-                            {TREES.map(([x, y]) => (
-                                <g key={`${x}-${y}`}>
-                                    <rect x={x - 5} y={y} width="10" height="24" fill="#6b4a2f" />
-                                    <circle cx={x} cy={y - 6} r="28" fill="#2f7d46" />
-                                    <circle cx={x - 10} cy={y - 14} r="14" fill="#3f9658" />
-                                </g>
-                            ))}
-                            {pins.map((p) => {
-                                const cx = p.x * 16;
-                                const top = p.y * 9 + 60;
-                                return (
-                                    <g key={p.id} opacity={p.locked ? 0.65 : 1}>
-                                        <ellipse cx={cx} cy={top + p.h} rx={p.w * 0.62} ry="10" fill="rgba(0,0,0,.25)" />
-                                        <rect x={cx - p.w / 2} y={top} width={p.w} height={p.h} rx="4" fill={p.color} />
-                                        <polygon points={`${cx - p.w / 2 - 8},${top} ${cx},${top - p.h * 0.32} ${cx + p.w / 2 + 8},${top}`} fill={p.roof} />
-                                        {[0.16, 0.6].map((f) => (
-                                            <rect key={f} x={cx - p.w / 2 + p.w * f} y={top + p.h * 0.2} width={p.w * 0.24} height={p.h * 0.3} rx="2" fill={lit ? '#ffd36e' : '#a9cbe6'} />
-                                        ))}
-                                        <rect x={cx - 9} y={top + p.h - 30} width="18" height="30" fill="#4a2f22" />
-                                    </g>
-                                );
-                            })}
-                        </svg>
-                    )}
+                    {/* map tiles (the center loads right away, the rest load lazily as you scroll to them) */}
+                    <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 bg-slate-900">
+                        {TILES.flat().map((name) => (
+                            <img
+                                key={name}
+                                src={`/images/map/${name}.jpg`}
+                                alt=""
+                                loading={name === 'center' ? 'eager' : 'lazy'}
+                                decoding="async"
+                                draggable={false}
+                                className="size-full select-none object-cover"
+                            />
+                        ))}
+                    </div>
 
                     {/* time-of-day tint */}
                     <div className={`pointer-events-none absolute inset-0 transition-colors duration-1000 ${TINT[phase]}`} />
-                                            {/* who controls each district (hidden while it is at war) */}
+
+                    {/* who controls each district (hidden while it is at war) */}
                     {districts
                         .filter(
                             (d) =>
@@ -480,9 +476,9 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                                     key={`ctl-${d.slug}`}
                                     className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed"
                                     style={{
-                                        left: `${d.map_x}%`,
-                                        top: `${d.map_y}%`,
-                                        width: `${(d.map_radius ?? 8) * 2}%`,
+                                        left: pct(d.map_x!),
+                                        top: pct(d.map_y!),
+                                        width: pct((d.map_radius ?? 8) * 2),
                                         aspectRatio: '1',
                                         borderColor: color,
                                         backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`,
@@ -497,7 +493,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                                 </div>
                             );
                         })}
-                    {/* war rings */}
+
                     {/* war rings (the labels are drawn above the pins, further down) */}
                     {conflicts.map((c) => {
                         const d = districts.find((x) => x.slug === c.district_slug);
@@ -506,7 +502,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                             <div
                                 key={c.id}
                                 className="pin-anim pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 animate-pulse rounded-full border-4 border-red-500 bg-red-500/15"
-                                style={{ left: `${d.map_x}%`, top: `${d.map_y}%`, width: `${d.map_radius * 2}%`, aspectRatio: '1' }}
+                                style={{ left: pct(d.map_x), top: pct(d.map_y), width: pct(d.map_radius * 2), aspectRatio: '1' }}
                                 title={`${c.attacker_name} vs ${c.defender_name} in ${d.name}`}
                             />
                         );
@@ -521,7 +517,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                             onClick={() => onPin(p)}
                             aria-label={p.locked ? `${p.label} (under construction)` : p.closed ? `${p.label} (closed)` : p.label}
                             className={`group absolute -translate-x-1/2 -translate-y-1/2 outline-none ${p.closed ? 'opacity-60' : ''}`}
-                            style={{ left: `${p.x}%`, top: `${p.y}%` }}
+                            style={{ left: pct(p.x), top: pct(p.y), scale: 'var(--ui)' }}
                         >
                             {!p.locked && !p.closed && <span className="absolute left-1/2 top-0 -z-10 size-16 -translate-x-1/2 animate-ping rounded-full bg-amber-300/40" />}
                             <span
@@ -531,26 +527,31 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                             >
                                 {p.locked ? '🚧' : p.icon}
                             </span>
-                            <span className="mt-1 block whitespace-nowrap rounded-full bg-slate-950/85 px-3 py-0.5 text-sm font-semibold text-white group-hover:bg-amber-400 group-hover:text-slate-950 group-focus-visible:bg-amber-400 group-focus-visible:text-slate-950">
+                            <span
+                                className={`mt-1 block whitespace-nowrap rounded-full bg-slate-950/85 px-3 py-0.5 text-sm font-semibold text-white group-hover:bg-amber-400 group-hover:text-slate-950 group-focus-visible:bg-amber-400 group-focus-visible:text-slate-950 ${
+                                    uiScale < 0.6 ? 'hidden' : ''
+                                }`}
+                            >
                                 {p.label}
                                 {p.closed && ' (closed)'}
                             </span>
                         </button>
                     ))}
-                                        {warOn && <Marches conflicts={conflicts} districts={districts} />}
+
+                    {warOn && <Marches conflicts={conflicts} districts={districts} />}
                     {warOn && <BattleFx conflicts={conflicts} districts={districts} />}
 
                     {/* war labels: drawn last so no pin can hide them, and placed on the top edge of the ring */}
                     {conflicts.map((c) => {
                         const d = districts.find((x) => x.slug === c.district_slug);
                         if (!d || d.map_x == null || d.map_y == null || d.map_radius == null) return null;
-                        // The ring is a circle in pixels, so its vertical radius in map percent is radius × 16/9.
-                        const top = Math.min(94, Math.max(6, d.map_y - d.map_radius * (16 / 9)));
+                        // The ring is a circle in pixels, so its vertical radius in world units is radius × 16/9.
+                        const top = Math.min(WORLD - 6, Math.max(6, d.map_y - d.map_radius * (16 / 9)));
                         return (
                             <div
                                 key={`label-${c.id}`}
                                 className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1"
-                                style={{ left: `${d.map_x}%`, top: `${top}%` }}
+                                style={{ left: pct(d.map_x), top: pct(top) }}
                             >
                                 <span className="rounded-full bg-red-600 px-3 py-0.5 text-sm font-bold text-white shadow-lg">⚔ {c.label ?? 'War'} · {d.name}</span>
                                 <span className="whitespace-nowrap rounded-full bg-slate-950/90 px-2 py-0.5 text-xs font-semibold text-white">
@@ -570,7 +571,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
             <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-xl border border-white/15 bg-slate-950/85 text-white shadow-lg backdrop-blur">
                 <button
                     type="button"
-                    onClick={() => changeZoom(zoom + 0.25)}
+                    onClick={() => changeZoom(zoom * ZOOM_STEP)}
                     disabled={zoom >= MAX_ZOOM}
                     aria-label="Zoom in"
                     className="px-4 py-2 text-xl font-bold hover:bg-amber-400 hover:text-slate-950 disabled:opacity-40"
@@ -579,7 +580,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                 </button>
                 <button
                     type="button"
-                    onClick={() => changeZoom(zoom - 0.25)}
+                    onClick={() => changeZoom(zoom / ZOOM_STEP)}
                     disabled={zoom <= MIN_ZOOM}
                     aria-label="Zoom out"
                     className="border-t border-white/15 px-4 py-2 text-xl font-bold hover:bg-amber-400 hover:text-slate-950 disabled:opacity-40"
@@ -588,8 +589,8 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                 </button>
                 <button
                     type="button"
-                    onClick={() => changeZoom(1.4)}
-                    aria-label="Reset zoom"
+                    onClick={resetView}
+                    aria-label="Back to my home"
                     className="border-t border-white/15 px-4 py-2 text-sm hover:bg-amber-400 hover:text-slate-950"
                 >
                     ⟲

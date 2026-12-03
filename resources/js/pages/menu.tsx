@@ -70,6 +70,9 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
         [locations],
     );
 
+    const homePin = pins.find((p) => p.id === 'home');
+    const focus = homePin ? { x: homePin.x, y: homePin.y } : undefined;
+
     const go = useCallback((href: string) => {
         setLeaving(true);
         setTimeout(() => router.visit(href), 280); // fade out, then go
@@ -93,7 +96,7 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                     pins={pins}
                     phase={phase}
                     onPin={onPin}
-                    art="/images/town-map.jpg"
+                    focus={focus}
                     districts={districts}
                     dots={dots}
                     conflicts={active_conflicts}
