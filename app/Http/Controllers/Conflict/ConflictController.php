@@ -19,6 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Models\Conflict\ConflictEvent;
 
 class ConflictController extends Controller
 {
@@ -178,6 +179,21 @@ class ConflictController extends Controller
                 'actions' => $c->actions,
                 'is_me' => $c->character_id === $character->id,
             ])->values(),
+            'feed' => ConflictEvent::with('character:id,name')
+                ->where('conflict_id', $conflict->id)
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get()
+                ->map(fn (ConflictEvent $e) => [
+                    'id' => $e->id,
+                    'kind' => $e->kind,
+                    'side' => $e->side,
+                    'attacker_lost' => $e->attacker_lost,
+                    'defender_lost' => $e->defender_lost,
+                    'character_name' => $e->character?->name,
+                    'created_at' => $e->created_at?->toIso8601String(),
+                ])
+                ->values(),
         ]);
     }
 
@@ -185,7 +201,12 @@ class ConflictController extends Controller
     {
         $result = $service->fight($request->user()->character, $conflict);
 
-        return back()->with('status', "You fought hard and earned {$result['points']} points for your side.");
+        $msg = "You earned {$result['points']} points for your side.";
+        if ($result['kills'] > 0) {
+            $msg .= " Your attack took out {$result['kills']} enemy troops.";
+        }
+
+        return back()->with('status', $msg);
     }
 
     /** @return array<string, mixed> */

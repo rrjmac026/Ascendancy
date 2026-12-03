@@ -2,17 +2,19 @@ import { Link, router } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
-import type { ConflictArmy, ConflictContributor, ConflictDetail, ConflictMe } from '@/types/game';
+import type { ConflictArmy, ConflictContributor, ConflictDetail, ConflictFeedItem, ConflictMe } from '@/types/game';
 
 type Props = {
     conflict: ConflictDetail;
     me: ConflictMe;
     army: ConflictArmy;
     contributors: ConflictContributor[];
+    feed: ConflictFeedItem[];
 };
 
 const card = 'rounded-xl border border-slate-800 bg-slate-900 p-5';
 const field = 'mt-1 w-28 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-400';
+
 
 const PHASE: Record<ConflictDetail['phase'], string> = {
     preparation: 'Preparation: fighting has not started',
@@ -141,6 +143,45 @@ function ArmyCard({ conflict, me, army }: { conflict: ConflictDetail; me: Confli
     );
 }
 
+function FeedCard({ conflict, feed }: { conflict: ConflictDetail; feed: ConflictFeedItem[] }) {
+    const nameOf = (side: 'attacker' | 'defender') => (side === 'attacker' ? conflict.attacker.name : conflict.defender.name);
+    const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    return (
+        <div className={card}>
+            <h2 className="text-lg font-semibold">Battle feed</h2>
+            {feed.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-500">Nothing has happened yet.</p>
+            ) : (
+                <ul className="mt-2 space-y-1.5 text-sm">
+                    {feed.map((e) => (
+                        <li key={e.id} className="flex items-start justify-between gap-3">
+                            {e.kind === 'fight' && e.side ? (
+                                <span className={e.side === 'attacker' ? 'text-red-300' : 'text-sky-300'}>
+                                    ⚔ {e.character_name ?? 'Someone'} ({nameOf(e.side)}) hit the enemy
+                                    {e.attacker_lost + e.defender_lost > 0 ? ` and took out ${e.attacker_lost + e.defender_lost} 🪖` : ''}
+                                </span>
+                            ) : (
+                                <span className="text-slate-300">
+                                    💥 Clash:{' '}
+                                    <span className="text-red-300">
+                                        {conflict.attacker.name} lost {e.attacker_lost}
+                                    </span>
+                                    ,{' '}
+                                    <span className="text-sky-300">
+                                        {conflict.defender.name} lost {e.defender_lost}
+                                    </span>
+                                </span>
+                            )}
+                            <span className="shrink-0 font-mono text-xs text-slate-500">{time(e.created_at)}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
+
 function Breakdown({ conflict }: { conflict: ConflictDetail }) {
     const s = conflict.summary;
     if (!s) return null;
@@ -221,7 +262,7 @@ function Breakdown({ conflict }: { conflict: ConflictDetail }) {
     );
 }
 
-export default function ConflictShow({ conflict, me, army, contributors }: Props) {
+export default function ConflictShow({ conflict, me, army, contributors, feed }: Props) {
     const [left, setLeft] = useState(conflict.seconds_left);
     const [busy, setBusy] = useState(false);
     const done = conflict.phase === 'resolved';
@@ -240,7 +281,7 @@ export default function ConflictShow({ conflict, me, army, contributors }: Props
     // Refresh scores, troops and phase while the conflict is still going.
     useEffect(() => {
         if (done) return;
-        const id = setInterval(() => router.reload({ only: ['conflict', 'me', 'army', 'contributors'] }), 8000);
+        const id = setInterval(() => router.reload({ only: ['conflict', 'me', 'army', 'contributors', 'feed'] }), 8000);
         return () => clearInterval(id);
     }, [done]);
 
@@ -333,6 +374,8 @@ export default function ConflictShow({ conflict, me, army, contributors }: Props
                 {me.side && !done && <ArmyCard conflict={conflict} me={me} army={army} />}
 
                 {done && <Breakdown conflict={conflict} />}
+
+                <FeedCard conflict={conflict} feed={feed} />
 
                 <div className={card}>
                     <h2 className="text-lg font-semibold">Top fighters</h2>

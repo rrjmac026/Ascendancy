@@ -10,6 +10,7 @@ use App\Models\Conflict\FactionReserve;
 use App\Models\Conflict\TroopMovement;
 use App\Services\Core\OutboxService;
 use Illuminate\Support\Facades\DB;
+use App\Models\Conflict\ConflictEvent;
 
 /**
  * Advances a conflict exactly once per step: lands troops, runs battle rounds, resolves.
@@ -83,6 +84,7 @@ class ConflictProcessor
     }
 
     /** One round per tick: both sides hit each other at the same time. Needs troops on both sides. */
+    /** One round per tick: both sides hit each other at the same time. Needs troops on both sides. */
     private function battle(Conflict $c): void
     {
         $tick = max(1, (int) config('ascendancy.conflict.tick_seconds', 60));
@@ -104,6 +106,13 @@ class ConflictProcessor
             $dKills = min($a, max(1, (int) round($d * $rate * random_int(70, 130) / 100)));
             $a -= $dKills;
             $d -= $aKills;
+
+            ConflictEvent::create([
+                'conflict_id' => $c->id,
+                'kind' => 'battle',
+                'attacker_lost' => $dKills,
+                'defender_lost' => $aKills,
+            ]);
         }
 
         $c->update([

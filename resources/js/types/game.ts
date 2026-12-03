@@ -99,13 +99,14 @@ export type Shop = {
     items?: ShopListing[];
 };
 
-/** Town map data. Coordinates are percentages of the map image. */
 export type MapDistrict = {
     slug: string;
     name: string;
     map_x: number | null;
     map_y: number | null;
     map_radius: number | null;
+    controller?: { name: string; points: number } | null;
+    contested?: boolean;
 };
 
 export type MapLocation = {
@@ -133,6 +134,17 @@ export type TroopMarch = {
     from_y: number | null;
 };
 
+export type BattleEvent = {
+    id: number;
+    kind: 'battle' | 'fight';
+    side: 'attacker' | 'defender' | null;
+    attacker_lost: number;
+    defender_lost: number;
+    character_name: string | null;
+};
+
+export type ConflictFeedItem = BattleEvent & { created_at: string };
+
 export type ActiveConflict = {
     id: number;
     district_slug: string;
@@ -142,6 +154,7 @@ export type ActiveConflict = {
     attacker_troops: number;
     defender_troops: number;
     marches: TroopMarch[];
+    events?: BattleEvent[];
 };
 
 /** Factions (Phase 4). Money is in minor units. */

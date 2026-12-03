@@ -19,6 +19,7 @@ use App\Services\Life\EnergyService;
 use App\Services\Organizations\MembershipService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use App\Models\Conflict\ConflictEvent;
 
 /** Declaring a conflict and fighting in it. Resolution lives in ConflictProcessor. */
 class ConflictService
@@ -142,8 +143,9 @@ class ConflictService
 
     /**
      * One war action. The server rolls the outcome; the browser only asks.
+     * Besides fight points, the hit kills some enemy troops on the ground.
      *
-     * @return array{points:int, side:string}
+     * @return array{points:int, side:string, kills:int}
      */
     public function fight(Character $actor, Conflict $conflict): array
     {
@@ -197,7 +199,24 @@ class ConflictService
             $side = $membership->faction_id === $c->attacker_faction_id ? 'attacker' : 'defender';
             $c->increment($side.'_score', $points);
 
-            return ['points' => $points, 'side' => $side];
+            // The hit also cuts down enemy troops that are already on the ground.
+            $enemyColumn = $side === 'attacker' ? 'defender_troops' : 'attacker_troops';
+            $divisor = max(1, (int) config('ascendancy.conflict.fight_kill_divisor', 5));
+            $kills = min((int) $c->{$enemyColumn}, intdiv($points, $divisor));
+            if ($kills > 0) {
+                $c->decrement($enemyColumn, $kills);
+            }
+
+            ConflictEvent::create([
+                'conflict_id' => $c->id,
+                'kind' => 'fight',
+                'side' => $side,
+                'character_id' => $char->id,
+                'attacker_lost' => $side === 'defender' ? $kills : 0,
+                'defender_lost' => $side === 'attacker' ? $kills : 0,
+            ]);
+
+            return ['points' => $points, 'side' => $side, 'kills' => $kills];
         });
     }
 }

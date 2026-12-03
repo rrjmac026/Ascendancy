@@ -266,6 +266,75 @@ function Marches({ conflicts, districts }: { conflicts: ActiveConflict[]; distri
     );
 }
 
+/* ---------- war: floating fight / casualty popups ---------- */
+type Pop = { key: string; x: number; y: number; text: string; cls: string };
+
+/** New events since the last refresh float up over the district. Old ones are not replayed on page load. */
+function BattleFx({ conflicts, districts }: { conflicts: ActiveConflict[]; districts: MapDistrict[] }) {
+    const seen = useRef<Record<number, number>>({});
+    const [pops, setPops] = useState<Pop[]>([]);
+
+    useEffect(() => {
+        const fresh: Pop[] = [];
+
+        conflicts.forEach((c) => {
+            const events = c.events ?? [];
+            const top = events.reduce((m, e) => Math.max(m, e.id), 0);
+            const last = seen.current[c.id];
+            seen.current[c.id] = Math.max(top, last ?? 0);
+            if (last === undefined) return;
+
+            const d = districts.find((x) => x.slug === c.district_slug);
+            if (!d || d.map_x == null || d.map_y == null) return;
+            const cx = d.map_x;
+            const cy = d.map_y;
+            const r = d.map_radius ?? 8;
+
+            events
+                .filter((e) => e.id > last)
+                .forEach((e) => {
+                    if (e.attacker_lost > 0) fresh.push({ key: `${e.id}-a`, x: cx - r * 0.45, y: cy, text: `-${e.attacker_lost} 🪖`, cls: 'text-red-300' });
+                    if (e.defender_lost > 0) fresh.push({ key: `${e.id}-d`, x: cx + r * 0.45, y: cy, text: `-${e.defender_lost} 🪖`, cls: 'text-sky-300' });
+                    if (e.kind === 'fight' && e.character_name) {
+                        fresh.push({
+                            key: `${e.id}-f`,
+                            x: cx,
+                            y: cy - r,
+                            text: `⚔ ${e.character_name}`,
+                            cls: e.side === 'attacker' ? 'text-red-200' : 'text-sky-200',
+                        });
+                    }
+                });
+        });
+
+        if (fresh.length === 0) return;
+        setPops((p) => [...p, ...fresh]);
+        fresh.forEach((f) => setTimeout(() => setPops((p) => p.filter((x) => x.key !== f.key)), 3500));
+    }, [conflicts, districts]);
+
+    return (
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+            <style>{`@keyframes fx-rise{0%{opacity:0;transform:translate(-50%,0)}15%{opacity:1}100%{opacity:0;transform:translate(-50%,-56px)}}`}</style>
+            {pops.map((p) => (
+                <span
+                    key={p.key}
+                    className={`absolute whitespace-nowrap rounded-full bg-slate-950/85 px-2 py-0.5 text-sm font-bold shadow-lg ${p.cls}`}
+                    style={{ left: `${p.x}%`, top: `${p.y}%`, animation: 'fx-rise 3.5s ease-out forwards' }}
+                >
+                    {p.text}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+/** Same faction name always gets the same color. */
+const hueOf = (s: string) => {
+    let h = 0;
+    for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return h;
+};
+
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
 
@@ -384,7 +453,40 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
 
                     {/* time-of-day tint */}
                     <div className={`pointer-events-none absolute inset-0 transition-colors duration-1000 ${TINT[phase]}`} />
-
+                                            {/* who controls each district (hidden while it is at war) */}
+                    {districts
+                        .filter(
+                            (d) =>
+                                d.map_x != null &&
+                                d.map_y != null &&
+                                d.map_radius != null &&
+                                (d.controller || d.contested) &&
+                                !conflicts.some((c) => c.district_slug === d.slug),
+                        )
+                        .map((d) => {
+                            const color = d.controller ? `hsl(${hueOf(d.controller.name)} 70% 55%)` : '#94a3b8';
+                            return (
+                                <div
+                                    key={`ctl-${d.slug}`}
+                                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed"
+                                    style={{
+                                        left: `${d.map_x}%`,
+                                        top: `${d.map_y}%`,
+                                        width: `${(d.map_radius ?? 8) * 2}%`,
+                                        aspectRatio: '1',
+                                        borderColor: color,
+                                        backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`,
+                                    }}
+                                >
+                                    <span
+                                        className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/85 px-2 py-0.5 text-xs font-semibold"
+                                        style={{ color }}
+                                    >
+                                        {d.controller ? `🏴 ${d.controller.name}` : '⚔ Contested'}
+                                    </span>
+                                </div>
+                            );
+                        })}
                     {/* war rings */}
                     {conflicts.map((c) => {
                         const d = districts.find((x) => x.slug === c.district_slug);
@@ -409,6 +511,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                     })}
 
                     {warOn && <Marches conflicts={conflicts} districts={districts} />}
+                    {warOn && <BattleFx conflicts={conflicts} districts={districts} />}
 
                     {dots && <WalkingDots counts={dots} />}
 

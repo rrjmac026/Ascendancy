@@ -73,6 +73,11 @@ class Conflict extends Model
         return $this->hasMany(TroopMovement::class);
     }
 
+    public function events(): HasMany
+    {
+        return $this->hasMany(ConflictEvent::class);
+    }
+
     /** What the clock says, regardless of whether the scheduler has caught up yet. */
     public function phase(): string
     {

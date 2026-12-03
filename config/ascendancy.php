@@ -56,9 +56,9 @@ return [
 
     'conflict' => [
         'declaration_cost' => 100_000,   // minor units (1,000.00 ASD), burned from the faction treasury
-        'prep_minutes' => 5,             // time before fighting starts
-        'active_minutes' => 15,          // length of the fighting phase
-        'cooldown_minutes' => 60,        // between declarations by the same faction
+        'prep_minutes' => 1,             // time before fighting starts
+        'active_minutes' => 5,          // length of the fighting phase
+        'cooldown_minutes' => 0,        // between declarations by the same faction
         'min_members' => 1,              // active members needed to declare (raise for live play)
         'action_energy_cost' => 10,      // energy per war action
         'influence_gain' => 100,         // district influence the winner gains
@@ -74,6 +74,7 @@ return [
         'troop_weight' => 3,             // each surviving troop adds this much to the final tally
         'troop_casualty_rate' => 0.15,   // share of a side's troops killed per battle tick (randomised 70-130%)
         'tick_seconds' => 60,            // one battle round per minute
+        'fight_kill_divisor' => 5,       // each war action kills (points / this) enemy troops
         'max_catchup_ticks' => 20,       // bounded catch-up after downtime
     ],
 ];

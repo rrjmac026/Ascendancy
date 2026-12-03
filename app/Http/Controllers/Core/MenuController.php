@@ -14,6 +14,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Models\Conflict\ConflictEvent;
+use App\Models\Conflict\DistrictInfluence;
 
 /** The town-map menu. Same props as the dashboard, plus map data. */
 class MenuController extends Controller
@@ -38,16 +40,35 @@ class MenuController extends Controller
             return Inertia::render('menu', ['active_conflicts' => $conflicts]);
         }
 
-        $districts = District::query()
-            ->where('city_id', $cityId)
+        $cityDistricts = District::query()->where('city_id', $cityId)->get();
+
+        // Top faction per district; a tie at the top means nobody controls it.
+        $leaders = DistrictInfluence::with('faction:id,name')
+            ->whereIn('district_id', $cityDistricts->pluck('id')->all())
+            ->where('points', '>', 0)
+            ->orderByDesc('points')
             ->get()
-            ->map(fn (District $d) => [
-                'slug' => $d->slug,
-                'name' => $d->name,
-                'map_x' => $d->map_x !== null ? (float) $d->map_x : null,
-                'map_y' => $d->map_y !== null ? (float) $d->map_y : null,
-                'map_radius' => $d->map_radius !== null ? (float) $d->map_radius : null,
-            ])
+            ->groupBy('district_id');
+
+        $districts = $cityDistricts
+            ->map(function (District $d) use ($leaders) {
+                $rows = $leaders->get($d->id);
+                $top = $rows?->first();
+                $second = $rows?->get(1);
+                $contested = $top !== null && $second !== null && $second->points === $top->points;
+
+                return [
+                    'slug' => $d->slug,
+                    'name' => $d->name,
+                    'map_x' => $d->map_x !== null ? (float) $d->map_x : null,
+                    'map_y' => $d->map_y !== null ? (float) $d->map_y : null,
+                    'map_radius' => $d->map_radius !== null ? (float) $d->map_radius : null,
+                    'controller' => $top !== null && ! $contested
+                        ? ['name' => $top->faction->name, 'points' => $top->points]
+                        : null,
+                    'contested' => $contested,
+                ];
+            })
             ->values();
 
         $locations = Location::query()
@@ -79,7 +100,7 @@ class MenuController extends Controller
         ]);
     }
 
-    /**
+        /**
      * Open wars in this city. Each march starts at the home of the character who sent the troops.
      *
      * @return \Illuminate\Support\Collection<int, array<string, mixed>>
@@ -108,6 +129,22 @@ class MenuController extends Controller
                         'total_seconds' => max(1, (int) $m->created_at->diffInSeconds($m->arrives_at)),
                         'from_x' => $m->sentBy?->home?->map_x,
                         'from_y' => $m->sentBy?->home?->map_y,
+                    ])
+                    ->values(),
+                // Latest fights and battle rounds; the map turns new ones into floating popups.
+                'events' => ConflictEvent::with('character:id,name')
+                    ->where('conflict_id', $c->id)
+                    ->orderByDesc('id')
+                    ->limit(8)
+                    ->get()
+                    ->reverse()
+                    ->map(fn (ConflictEvent $e) => [
+                        'id' => $e->id,
+                        'kind' => $e->kind,
+                        'side' => $e->side,
+                        'attacker_lost' => $e->attacker_lost,
+                        'defender_lost' => $e->defender_lost,
+                        'character_name' => $e->character?->name,
                     ])
                     ->values(),
             ])
