@@ -28,6 +28,8 @@ class StoreBusinessRequest extends FormRequest
             ],
             'type' => ['required', Rule::enum(BusinessType::class)],
             'description' => ['nullable', 'string', 'max:500'],
+            // Optional: a building the player owns for business use (checked again in the service).
+            'location' => ['nullable', 'integer', 'exists:locations,id'],
             'idempotency_key' => ['required', 'string', 'max:100'],
         ];
     }

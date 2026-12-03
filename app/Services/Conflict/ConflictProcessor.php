@@ -47,7 +47,8 @@ class ConflictProcessor
 
             $this->battle($c);
 
-            if (now()->greaterThanOrEqualTo($c->ends_at)) {
+            // Last man standing ends the war at once; otherwise the timer does.
+            if ($this->wipedOut($c) || now()->greaterThanOrEqualTo($c->ends_at)) {
                 $this->resolve($c);
             }
         });
@@ -122,12 +123,33 @@ class ConflictProcessor
         ]);
     }
 
+    /** One side has no troops left (and none on the way) while the other still has some. */
+    private function wipedOut(Conflict $c): bool
+    {
+        $attackerOut = $this->sideOut($c, $c->attacker_faction_id, $c->attacker_troops, $c->attacker_troops_sent);
+        $defenderOut = $this->sideOut($c, $c->defender_faction_id, $c->defender_troops, $c->defender_troops_sent);
+
+        return ($attackerOut && $c->defender_troops > 0) || ($defenderOut && $c->attacker_troops > 0);
+    }
+
+    private function sideOut(Conflict $c, int $factionId, int $onGround, int $sent): bool
+    {
+        if ($onGround > 0 || $sent <= 0) {
+            return false;
+        }
+
+        return ! TroopMovement::where('conflict_id', $c->id)
+            ->where('faction_id', $factionId)
+            ->whereNull('arrived_at')
+            ->exists();
+    }
+
     private function resolve(Conflict $c): void
     {
-        $divisor = max(1, (int) config('ascendancy.conflict.influence_weight_divisor', 4));
+                $divisor = max(1, (int) config('ascendancy.conflict.influence_weight_divisor', 4));
         $gain = (int) config('ascendancy.conflict.influence_gain', 100);
         $loss = (int) config('ascendancy.conflict.influence_loss', 50);
-        $weight = (int) config('ascendancy.conflict.troop_weight', 3);
+        $weight = 1; // troops decide the war: each surviving troop simply counts as 1
 
         $aInfluence = $this->influence($c->district_id, $c->attacker_faction_id);
         $dInfluence = $this->influence($c->district_id, $c->defender_faction_id);
@@ -135,9 +157,9 @@ class ConflictProcessor
         $aAlive = $c->attacker_troops;
         $dAlive = $c->defender_troops;
 
-        // Combat is not the only dimension: presence in the district and troops on the ground count too.
-        $aTotal = $c->attacker_score + intdiv($aInfluence, $divisor) + $aAlive * $weight;
-        $dTotal = $c->defender_score + intdiv($dInfluence, $divisor) + $dAlive * $weight;
+        // Last man standing: more troops left wins. Fight points break a tie, then the defender wins.
+        $aTotal = $aAlive;
+        $dTotal = $dAlive;
 
         $winnerId = null;
         $loserId = null;
@@ -147,8 +169,10 @@ class ConflictProcessor
             || $c->attacker_troops_sent > 0 || $c->defender_troops_sent > 0;
 
         if ($anyEffort) {
-            // Ties go to the defender.
-            if ($aTotal > $dTotal) {
+            $attackerWins = $aAlive > $dAlive
+                || ($aAlive === $dAlive && $c->attacker_score > $c->defender_score);
+
+            if ($attackerWins) {
                 $winnerId = $c->attacker_faction_id;
                 $loserId = $c->defender_faction_id;
                 $outcome = 'attacker_victory';

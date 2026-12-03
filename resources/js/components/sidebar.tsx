@@ -59,6 +59,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
             { href: '/shops', label: 'Shops', icon: '🛒' },
             { href: '/wallet', label: 'Wallet', icon: '💰' },
             { href: '/inventory', label: 'Backpack', icon: '🎒' },
+            { href: '/properties', label: 'Properties', icon: '🏗️' },
             { href: '/businesses', label: 'Businesses', icon: '🏢' },
             { href: '/market', label: 'Market', icon: '🏪' },
         ],

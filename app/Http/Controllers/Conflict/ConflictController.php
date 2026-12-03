@@ -21,6 +21,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use App\Models\Conflict\ConflictEvent;
 use App\Services\Conflict\DistrictIncomeService;
+use App\Services\Conflict\ConflictProcessor;
 
 class ConflictController extends Controller
 {
@@ -126,8 +127,14 @@ class ConflictController extends Controller
         return redirect()->route('conflicts.show', $conflict)->with('status', 'Conflict declared. Prepare your forces.');
     }
 
-    public function show(Request $request, Conflict $conflict, ArmyService $army): Response
+    public function show(Request $request, Conflict $conflict, ArmyService $army, ConflictProcessor $processor): Response
     {
+        // Move the war forward right now, so the fight is live without waiting for the scheduler.
+        if ($conflict->status !== ConflictStatus::Resolved) {
+            $processor->process($conflict->id);
+            $conflict->refresh();
+        }
+
         $character = $request->user()->character;
         $conflict->load(['attacker:id,name,slug', 'defender:id,name,slug', 'district:id,name', 'winner:id,name']);
 

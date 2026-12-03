@@ -12,10 +12,12 @@ use App\Models\Business\ProductionRecipe;
 use App\Models\Economy\FinancialTransaction;
 use App\Models\Items\ItemDefinition;
 use App\Models\Life\Character;
+use App\Models\World\Location;
 use App\Services\Core\OutboxService;
 use App\Services\Economy\TransferService;
 use App\Services\Economy\WalletService;
 use App\Services\Items\InventoryService;
+use App\Services\World\PropertyService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -45,15 +47,28 @@ class BusinessService
         return Business::where('owner_character_id', $character->id)->count();
     }
 
+    /** Buildings this character owns for business use that no business occupies yet. */
+    public function availableLocations(Character $character)
+    {
+        return Location::with('district:id,name')
+            ->where('owner_type', Character::class)
+            ->where('owner_id', $character->id)
+            ->where('purpose', PropertyService::PURPOSE_BUSINESS)
+            ->whereNotIn('id', Business::whereNotNull('location_id')->select('location_id'))
+            ->orderBy('name')
+            ->get();
+    }
+
     public function create(
         Character $founder,
         string $name,
         BusinessType $type,
         ?string $description,
         string $idempotencyKey,
+        ?int $locationId = null,
     ): Business {
         try {
-            return DB::transaction(function () use ($founder, $name, $type, $description, $idempotencyKey) {
+            return DB::transaction(function () use ($founder, $name, $type, $description, $idempotencyKey, $locationId) {
                 // Serializes concurrent attempts by the same character.
                 Character::whereKey($founder->id)->lockForUpdate()->firstOrFail();
 
@@ -64,10 +79,26 @@ class BusinessService
                     throw new GameRuleException('That business name is already taken.');
                 }
 
+                $location = null;
+                if ($locationId !== null) {
+                    $location = Location::whereKey($locationId)->lockForUpdate()->first();
+
+                    if ($location === null
+                        || $location->owner_type !== Character::class
+                        || (int) $location->owner_id !== $founder->id
+                        || $location->purpose !== PropertyService::PURPOSE_BUSINESS) {
+                        throw new GameRuleException('Pick one of your own buildings that is set aside for business.');
+                    }
+                    if (Business::where('location_id', $location->id)->exists()) {
+                        throw new GameRuleException('That building already hosts a business.');
+                    }
+                }
+
                 $wallet = $founder->wallets()->with('currency')->firstOrFail();
 
                 $business = Business::create([
                     'owner_character_id' => $founder->id,
+                    'location_id' => $location?->id,
                     'name' => $name,
                     'slug' => $this->uniqueSlug($name),
                     'type' => $type,
@@ -84,19 +115,20 @@ class BusinessService
                     "Founded {$name}",
                     "business-found:{$founder->id}:{$idempotencyKey}",
                     $founder->id,
-                    ['business_id' => $business->id],
+                    ['business_id' => $business->id, 'location_id' => $location?->id],
                 );
 
                 $this->outbox->record('business.created', [
                     'business_id' => $business->id,
                     'type' => $type->value,
                     'owner_character_id' => $founder->id,
+                    'location_id' => $location?->id,
                 ], 'business', $business->id);
 
                 return $business;
             });
         } catch (UniqueConstraintViolationException) {
-            throw new GameRuleException('Could not found the business. The name was just taken.');
+            throw new GameRuleException('Could not found the business. The name or building was just taken.');
         }
     }
 

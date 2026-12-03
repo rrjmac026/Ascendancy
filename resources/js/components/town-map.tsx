@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { ActiveConflict, DotCounts, FactionKind, MapDistrict } from '@/types/game';
+import type { ActiveConflict, DotCounts, FactionKind, MapDistrict, MapLocation } from '@/types/game';
+import { formatMoney } from '@/lib/format';
+import { propertyIcon } from '@/lib/property';
 
 export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
 
@@ -32,6 +34,8 @@ export type Pin = {
     slug?: string;
     /** set at runtime from the database (location is closed) */
     closed?: boolean;
+    /** small badge shown on the pin, e.g. "👥 3/3" */
+    badge?: string;
 };
 
 export const phaseOf = (hour: number): Phase =>
@@ -53,6 +57,7 @@ export const TOWN_PINS: Pin[] = [
     { id: 'shops', slug: 'riverside-market', label: 'Riverside Market', icon: '🛒', x: 109.5, y: 164.2, href: '/shops' },
     { id: 'biz', label: 'Business District', icon: '🏢', x: 216, y: 24, href: '/businesses' },
     { id: 'factions', label: 'Faction Row', icon: '🏴', x: 116.6, y: 194.5, href: '/factions' },
+    { id: 'property', label: 'Property Office', icon: '\u{1F3D7}\u{FE0F}', x: 140, y: 100, href: '/properties' },
     { id: 'law', slug: 'central-police', label: 'Police Precinct', icon: '🚔', x: 279, y: 33.5, locked: 5 },
     { id: 'hall', slug: 'city-hall', label: 'City Hall', icon: '🏛️', x: 285.3, y: 63.8, locked: 7 },
 ];
@@ -363,11 +368,14 @@ type Props = {
     districts?: MapDistrict[];
     /** cosmetic walkers per faction kind; omit to show none */
     dots?: DotCounts;
+    /** buildings that are for sale or owned: shown as clickable markers */
+    properties?: MapLocation[];
+    onProperty?: (l: MapLocation) => void;
     /** districts currently at war; each gets a pulsing red ring */
     conflicts?: ActiveConflict[];
 };
 
-export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPoint, districts = [], dots, conflicts = [] }: Props) {
+export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPoint, districts = [], dots, conflicts = [], properties = [], onProperty }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
     const [zoom, setZoom] = useState(DEFAULT_ZOOM);
         // Buttons, labels and walkers shrink as you zoom out (and never grow past normal size).
@@ -519,6 +527,11 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                             className={`group absolute -translate-x-1/2 -translate-y-1/2 outline-none ${p.closed ? 'opacity-60' : ''}`}
                             style={{ left: pct(p.x), top: pct(p.y), scale: 'var(--ui)' }}
                         >
+                            {p.badge && (
+                                <span className="absolute -right-3 top-0 z-10 rounded-full bg-slate-950 px-1.5 py-0.5 text-xs font-bold text-amber-300 ring-1 ring-amber-300/60">
+                                    {p.badge}
+                                </span>
+                            )}
                             {!p.locked && !p.closed && <span className="absolute left-1/2 top-0 -z-10 size-16 -translate-x-1/2 animate-ping rounded-full bg-amber-300/40" />}
                             <span
                                 className={`pin-anim mx-auto grid size-16 place-items-center rounded-full border-4 text-3xl shadow-xl transition-[scale] group-hover:scale-125 group-focus-visible:scale-125 ${
@@ -537,6 +550,45 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                             </span>
                         </button>
                     ))}
+
+                                        {properties
+                        .filter((l) => l.map_x != null && l.map_y != null)
+                        .map((l) => {
+                            const taken = !!l.owner_name;
+                            const color = !taken
+                                ? '#34d399'
+                                : l.is_mine
+                                  ? '#fbbf24'
+                                  : l.owner_kind === 'faction'
+                                    ? `hsl(${hueOf(l.owner_name!)} 70% 55%)`
+                                    : '#94a3b8';
+                            const alwaysLabel = taken && l.type !== 'home' && uiScale >= 0.6;
+                            return (
+                                <button
+                                    key={`prop-${l.slug}`}
+                                    type="button"
+                                    onClick={() => onProperty?.(l)}
+                                    aria-label={taken ? `${l.name}, owned by ${l.owner_name}` : `${l.name}, for sale`}
+                                    className="group absolute z-[5] -translate-x-1/2 -translate-y-1/2 outline-none"
+                                    style={{ left: pct(l.map_x!), top: pct(l.map_y!), scale: 'var(--ui)' }}
+                                >
+                                    <span
+                                        className="grid size-8 place-items-center rounded-full border-[3px] bg-slate-900/90 text-base shadow-lg transition-[scale] group-hover:scale-125 group-focus-visible:scale-125"
+                                        style={{ borderColor: color }}
+                                    >
+                                        {propertyIcon(l)}
+                                    </span>
+                                    <span
+                                        className={`pointer-events-none absolute left-1/2 top-full z-10 mt-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/90 px-2 py-0.5 text-xs font-semibold ${
+                                            alwaysLabel ? '' : 'hidden group-hover:block group-focus-visible:block'
+                                        }`}
+                                        style={{ color: taken ? color : '#fff' }}
+                                    >
+                                        {l.name} · {taken ? l.owner_name : formatMoney(l.price ?? 0)}
+                                    </span>
+                                </button>
+                            );
+                        })}
 
                     {warOn && <Marches conflicts={conflicts} districts={districts} />}
                     {warOn && <BattleFx conflicts={conflicts} districts={districts} />}

@@ -77,6 +77,10 @@ return [
         'fight_kill_divisor' => 5,       // each war action kills (points / this) enemy troops
         'max_catchup_ticks' => 20,       // bounded catch-up after downtime
         'shield_minutes' => 0,          // after a war ends, the winner can't be attacked for this long/ Testing phase
+
+        'troop_casualty_rate' => 0.06,   // share of a side's troops killed per battle tick (randomised 70-130%)
+        'tick_seconds' => 10,            // one battle round every 10 seconds, so dots keep dying
+        'max_catchup_ticks' => 120,
     ],
 
     'district_income' => [

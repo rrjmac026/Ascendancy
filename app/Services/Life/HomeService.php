@@ -16,23 +16,28 @@ class HomeService
      *
      * @return Collection<int, array<string, mixed>>
      */
-    public function houses(): Collection
+    public function houses(?Character $viewer = null): Collection
     {
         $residents = Character::whereNotNull('home_location_id')
             ->get(['name', 'home_location_id'])
             ->groupBy('home_location_id');
 
-        return Location::with('district:id,name')
+        return Location::with(['district:id,name', 'owner'])
             ->where('type', 'home')
             ->orderBy('name')
             ->get()
-            ->map(function (Location $l) use ($residents) {
+            ->map(function (Location $l) use ($residents, $viewer) {
                 $people = $residents->get($l->id, collect());
                 $count = $people->count();
                 $capacity = max(1, (int) $l->capacity);
 
+                // Bought by somebody else: nobody else can move in.
+                $ownedByOther = $this->ownedByOther($l, $viewer);
+
                 $owner = null;
-                if ($count > 0) {
+                if ($ownedByOther) {
+                    $owner = $l->owner?->name;
+                } elseif ($count > 0) {
                     $owner = $capacity === 1
                         ? $people->first()->name
                         : $people->pluck('name')->take(3)->implode(', ').($count > 3 ? ' +'.($count - 3).' more' : '');
@@ -46,11 +51,23 @@ class HomeService
                     'map_y' => $l->map_y,
                     'capacity' => $capacity,
                     'residents' => $count,
-                    'taken' => $count >= $capacity,
+                    'taken' => $count >= $capacity || $ownedByOther,
                     'owner' => $owner,
                 ];
             })
             ->values();
+    }
+
+    /** True when someone other than $viewer has bought this building. */
+    private function ownedByOther(Location $l, ?Character $viewer): bool
+    {
+        if ($l->owner_id === null) {
+            return false;
+        }
+
+        return ! ($viewer !== null
+            && $l->owner_type === $viewer->getMorphClass()
+            && (int) $l->owner_id === $viewer->id);
     }
 
     public function claim(Character $character, string $slug): Location
@@ -65,6 +82,10 @@ class HomeService
             $char = Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
             if ($char->home_location_id !== null) {
                 throw new GameRuleException('You already have a home.');
+            }
+
+            if ($this->ownedByOther($house, $char)) {
+                throw new GameRuleException('Someone owns that house, so you cannot move in.');
             }
 
             $capacity = max(1, (int) $house->capacity);

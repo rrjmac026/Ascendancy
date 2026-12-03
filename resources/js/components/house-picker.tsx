@@ -28,6 +28,13 @@ const MIN_ZOOM = 1;
 const MAX_ZOOM = 5;
 const START_ZOOM = 2.5;
 
+const shared = (h: House) => (h.capacity ?? 1) > 1;
+const people = (h: House) => `${h.residents ?? 0}/${h.capacity ?? 1}`;
+const takenText = (h: House) =>
+    (h.residents ?? 0) > 0 && (h.residents ?? 0) >= (h.capacity ?? 1)
+        ? `full, ${h.owner} live${(h.residents ?? 0) > 1 ? '' : 's'} here`
+        : `owned by ${h.owner}`;
+
 /** The world map with every house as a button. Free houses can be picked, full ones are locked. */
 export default function HousePicker({ houses, value, onChange }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
@@ -93,9 +100,9 @@ export default function HousePicker({ houses, value, onChange }: Props) {
                                 type="button"
                                 disabled={h.taken}
                                 onClick={() => onChange(h.slug)}
-                                aria-label={h.taken ? `${h.name}, lived in by ${h.owner}` : `Live in ${h.name}`}
+                                aria-label={h.taken ? `${h.name}, ${takenText(h)}` : `Live in ${h.name}${shared(h) ? `, ${people(h)} living here` : ''}`}
                                 aria-pressed={selected}
-                                title={h.taken ? `${h.name} (${h.owner} lives here)` : h.name}
+                                title={h.taken ? `${h.name} (${takenText(h)})` : `${h.name}${shared(h) ? ` (${people(h)} living here)` : ''}`}
                                 className="group absolute -translate-x-1/2 -translate-y-1/2 outline-none"
                                 style={{ left: pct(h.map_x), top: pct(h.map_y), zIndex: selected ? 20 : 10 }}
                             >
@@ -110,6 +117,11 @@ export default function HousePicker({ houses, value, onChange }: Props) {
                                 >
                                     {h.taken ? '🔒' : selected ? '✅' : '🏠'}
                                 </span>
+                                {shared(h) && (
+                                    <span className="pointer-events-none absolute -right-3 -top-2 rounded-full bg-slate-950 px-1.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-300/60">
+                                        👥 {people(h)}
+                                    </span>
+                                )}
                                 {(selected || !h.taken) && (
                                     <span
                                         className={`pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/90 px-2 py-0.5 text-[10px] font-semibold text-white sm:text-xs ${
@@ -117,6 +129,7 @@ export default function HousePicker({ houses, value, onChange }: Props) {
                                         }`}
                                     >
                                         {h.name}
+                                        {shared(h) ? ` · 👥 ${people(h)}` : ''}
                                     </span>
                                 )}
                             </button>
@@ -127,7 +140,8 @@ export default function HousePicker({ houses, value, onChange }: Props) {
 
             <div className="pointer-events-none absolute bottom-2 left-2 flex gap-3 rounded-lg bg-slate-950/85 px-3 py-1.5 text-xs text-white">
                 <span>🏠 Free</span>
-                <span>🔒 Full</span>
+                <span>🔒 Full / owned</span>
+                <span>👥 residents / capacity</span>
             </div>
 
             <div className="absolute bottom-2 right-2 z-30 flex overflow-hidden rounded-lg border border-white/15 bg-slate-950/85 text-white shadow-lg">

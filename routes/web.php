@@ -160,6 +160,12 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/menu', MenuController::class)->name('menu');
 
+        // Properties: buy buildings as a faction HQ or business site
+        Route::get('/properties', [\App\Http\Controllers\World\PropertyController::class, 'index'])->name('properties.index');
+        Route::post('/properties/{location}/buy', [\App\Http\Controllers\World\PropertyController::class, 'buy'])
+            ->middleware('throttle:10,1')
+            ->name('properties.buy');
+
         Route::get('/home', [HomeController::class, 'choose'])->name('home.choose');
         Route::post('/home', [HomeController::class, 'claim'])->middleware('throttle:10,1')->name('home.claim');
 

@@ -110,11 +110,21 @@ export type MapDistrict = {
 };
 
 export type MapLocation = {
+    owner_name?: string | null;
+    owner_kind?: 'player' | 'faction' | null;
+    purpose?: 'hq' | 'business' | 'home' | null;
+    id?: number;
+    price?: number | null;
+    capacity?: number | null;
+    is_mine?: boolean;
     slug: string;
     name: string;
     type: string;
     district_slug: string;
     is_open: boolean;
+    is_my_home?: boolean;
+    others_live_here?: boolean;
+    residents?: number;
     map_x: number | null;
     map_y: number | null;
 };
@@ -215,9 +225,13 @@ export type BusinessSummary = {
     type: string;
     type_label: string;
     description: string | null;
+    location_name?: string | null; // the building it operates from, if any
 };
 
 export type BusinessTypeOption = { value: string; label: string };
+
+/** A building the player owns for business use and that no business occupies yet. */
+export type BusinessLocationOption = { id: number; name: string; district: string };
 
 export type StockRow = { slug: string; name: string; quantity: number };
 
@@ -344,4 +358,25 @@ export type ConflictContributor = {
     points: number;
     actions: number;
     is_me: boolean;
+};
+/** Properties: buildings bought as a faction HQ or a business site. Money is in minor units. */
+export type PropertyRow = {
+    id: number;
+    name: string;
+    type: string;
+    district: string;
+    price: number;
+    map_x: number | null;
+    map_y: number | null;
+    owner_name: string | null;
+    owner_kind: 'player' | 'faction' | null;
+    purpose: 'hq' | 'business' | 'home' | null;
+    is_mine: boolean;
+};
+
+export type PropertyMe = {
+    available: number;
+    owned: number;
+    max_owned: number;
+    faction: { name: string; can_buy: boolean; treasury: number; has_hq: boolean } | null;
 };

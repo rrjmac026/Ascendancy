@@ -2,7 +2,8 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import TownMap, { phaseOf, TOWN_PINS, type Pin } from '@/components/town-map';
 import { formatMoney } from '@/lib/format';
-import type { ActiveConflict, Character, DotCounts, MapDistrict, MapLocation, Wallet } from '@/types/game';
+import type { ActiveConflict, Character, DotCounts, MapDistrict, MapLocation, PropertyMe, Wallet } from '@/types/game';
+import PropertyModal from '@/components/property-modal';
 
 type Props = {
     character: Character;
@@ -11,9 +12,10 @@ type Props = {
     locations: MapLocation[]; // overrides pin label/position/open state when a pin's slug matches
     dots: DotCounts;
     active_conflicts: ActiveConflict[];
+    property_me: PropertyMe;
 };
 
-type Shared = { flash?: { status: string | null }; errors?: Record<string, string> };
+type Shared = { flash?: { status: string | null; error?: string | null }; errors?: Record<string, string> };
 type Toast = { msg: string; bad?: boolean };
 
 const PHASE_ICON = { dawn: '🌅', day: '☀️', dusk: '🌇', night: '🌙' } as const;
@@ -24,7 +26,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * the map pins are the navigation, and the HUD replaces the top bar.
  * The plain player dashboard still lives at /dashboard.
  */
-export default function Menu({ character, wallet, districts, locations, dots, active_conflicts }: Props) {
+export default function Menu({ character, wallet, districts, locations, dots, active_conflicts, property_me }: Props) {
     const { flash, errors } = usePage<Shared>().props;
     const [now, setNow] = useState(() => new Date());
     const [leaving, setLeaving] = useState(false);
@@ -32,6 +34,15 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
     const [toast, setToast] = useState<Toast | null>(
         errors?.game ? { msg: errors.game, bad: true } : flash?.status ? { msg: flash.status } : null,
     );
+
+    const [selected, setSelected] = useState<string | null>(null);
+
+    // Show the result of a purchase (or its error) when the page comes back.
+    useEffect(() => {
+        if (errors?.game) setToast({ msg: errors.game, bad: true });
+        else if (flash?.error) setToast({ msg: flash.error, bad: true });
+        else if (flash?.status) setToast({ msg: flash.status });
+    }, [flash?.status, flash?.error, errors?.game]);
 
     useEffect(() => {
         const id = setInterval(() => setNow(new Date()), 30_000);
@@ -43,7 +54,12 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
         return () => clearTimeout(id);
     }, [toast]);
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setApartment(false);
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setApartment(false);
+                setSelected(null);
+            }
+        };
         addEventListener('keydown', onKey);
         return () => removeEventListener('keydown', onKey);
     }, []);
@@ -65,6 +81,7 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                     x: loc.map_x ?? pin.x,
                     y: loc.map_y ?? pin.y,
                     closed: !loc.is_open,
+                    badge: pin.id === 'home' && (loc.capacity ?? 1) > 1 ? `👥 ${loc.residents ?? 0}/${loc.capacity}` : undefined,
                 };
             }),
         [locations],
@@ -72,6 +89,15 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
 
     const homePin = pins.find((p) => p.id === 'home');
     const focus = homePin ? { x: homePin.x, y: homePin.y } : undefined;
+
+    // Buildings for sale / owned become markers. Ones that already have a hand-made pin (gym, bank...) are skipped.
+    const properties = useMemo(() => {
+        const pinned = new Set(TOWN_PINS.map((p) => p.slug).filter(Boolean));
+        return locations.filter(
+            (l) => !pinned.has(l.slug) && !l.is_my_home && l.map_x != null && l.map_y != null && (l.price != null || l.owner_name),
+        );
+    }, [locations]);
+    const selectedLoc = selected ? locations.find((l) => l.slug === selected) : undefined;
 
     const go = useCallback((href: string) => {
         setLeaving(true);
@@ -100,32 +126,36 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                     districts={districts}
                     dots={dots}
                     conflicts={active_conflicts}
+                    properties={properties}
+                    onProperty={(l) => setSelected(l.slug)}
                 />
 
-                {/* player HUD */}
-                <header className="absolute left-3 top-3 z-10 flex items-center gap-3 rounded-l-full rounded-r-2xl border border-white/15 bg-slate-950/80 p-2 pr-5 backdrop-blur">
+                {/* player HUD: just the avatar until you hover it */}
+                <header className="group absolute left-3 top-3 z-10 flex items-center rounded-full border border-white/15 bg-slate-950/80 p-2 backdrop-blur transition-all duration-300 hover:rounded-r-2xl focus-within:rounded-r-2xl">
                     <button
                         type="button"
                         onClick={() => setApartment(true)}
                         aria-label="Open my apartment"
-                        className="grid size-16 place-items-center rounded-full border-4 border-amber-400 bg-slate-800 text-xl font-bold text-amber-300"
+                        className="grid size-16 shrink-0 place-items-center rounded-full border-4 border-amber-400 bg-slate-800 text-xl font-bold text-amber-300"
                     >
                         {character.name.slice(0, 2).toUpperCase()}
                     </button>
-                    <div className="min-w-44">
-                        <p className="text-lg font-bold leading-tight">{character.name}</p>
-                        <p className="text-xs text-slate-400">
-                            {[character.district?.name, character.city?.name].filter(Boolean).join(', ')}
-                        </p>
-                        <div className="mt-1.5 flex items-center gap-2" title={`Energy ${character.energy} / ${character.max_energy}`}>
-                            <span className="text-sm">⚡</span>
-                            <div className="flex flex-1 gap-0.5">
-                                {Array.from({ length: 10 }, (_, i) => (
-                                    <i key={i} className={`h-3 flex-1 rounded-sm ${i < segs ? 'bg-amber-400 shadow-[0_0_8px_#ffa90a]' : 'bg-slate-700'}`} />
-                                ))}
+                    <div className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-72 group-hover:opacity-100 group-focus-within:max-w-72 group-focus-within:opacity-100">
+                        <div className="min-w-44 pl-3 pr-3">
+                            <p className="text-lg font-bold leading-tight">{character.name}</p>
+                            <p className="text-xs text-slate-400">
+                                {[character.district?.name, character.city?.name].filter(Boolean).join(', ')}
+                            </p>
+                            <div className="mt-1.5 flex items-center gap-2" title={`Energy ${character.energy} / ${character.max_energy}`}>
+                                <span className="text-sm">⚡</span>
+                                <div className="flex flex-1 gap-0.5">
+                                    {Array.from({ length: 10 }, (_, i) => (
+                                        <i key={i} className={`h-3 flex-1 rounded-sm ${i < segs ? 'bg-amber-400 shadow-[0_0_8px_#ffa90a]' : 'bg-slate-700'}`} />
+                                    ))}
+                                </div>
                             </div>
+                            <p className="mt-1 font-mono text-sm font-bold text-amber-400">{formatMoney(wallet.available)}</p>
                         </div>
-                        <p className="mt-1 font-mono text-sm font-bold text-amber-400">{formatMoney(wallet.available)}</p>
                     </div>
                 </header>
 
@@ -207,7 +237,7 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                         </div>
                     </div>
                 )}
-
+                {selectedLoc && <PropertyModal location={selectedLoc} me={property_me} onClose={() => setSelected(null)} />}
                 {/* scene change fade */}
                 <div className={`pointer-events-none absolute inset-0 z-50 bg-black transition-opacity duration-300 ${leaving ? 'opacity-100' : 'opacity-0'}`} />
             </div>

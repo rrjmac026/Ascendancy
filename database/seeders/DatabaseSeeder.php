@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             ProductionRecipeSeeder::class,
             ShopSeeder::class,
             AdminSeeder::class,
+            PropertySeeder::class,
         ]);
     }
 }

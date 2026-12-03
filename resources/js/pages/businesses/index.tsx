@@ -42,6 +42,7 @@ export default function BusinessesIndex({ businesses, can_found, founding_cost }
                                         <span className="font-semibold">{b.name}</span>
                                         <span className="text-xs text-slate-400">{b.type_label}</span>
                                     </div>
+                                    {b.location_name && <p className="mt-1 text-xs text-slate-500">📍 {b.location_name}</p>}
                                     {b.description && <p className="mt-1 text-sm text-slate-400">{b.description}</p>}
                                 </Link>
                             </li>

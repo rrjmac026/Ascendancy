@@ -165,15 +165,18 @@ export default function BusinessShow({ business, treasury, stock, backpack, reci
                 <div className={card}>
                     <h1 className="text-2xl font-bold">{business.name}</h1>
                     <p className="text-sm text-slate-400">{business.type_label}</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                        {business.location_name ? `📍 ${business.location_name}` : 'No building (operates from nowhere in particular)'}
+                    </p>
                     {business.description && <p className="mt-3 text-sm text-slate-300">{business.description}</p>}
-                </div>
 
                     <Link
-                        href={`/businesses/${business.slug}/storefront`}
+                        href={`${base}/storefront`}
                         className="mt-3 inline-block rounded-md border border-slate-700 px-3 py-1 text-xs hover:border-amber-400"
                     >
                         Manage storefront →
                     </Link>
+                </div>
 
                 <div className={card}>
                     <h2 className="text-lg font-semibold">Treasury</h2>

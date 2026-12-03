@@ -20,6 +20,8 @@ use App\Models\Conflict\DistrictInfluence;
 /** The town-map menu. Same props as the dashboard, plus map data. */
 class MenuController extends Controller
 {
+    public function __construct(private readonly \App\Services\World\PropertyService $properties) {}
+    
     public function __invoke(Request $request): Response|RedirectResponse
     {
         $character = $request->user()->character()->with(['city', 'district', 'stats', 'home'])->firstOrFail();
@@ -71,22 +73,52 @@ class MenuController extends Controller
             })
             ->values();
 
+        // How many characters live in each house (a house with someone else in it cannot be bought).
+        $residentCounts = \App\Models\Life\Character::query()
+            ->whereNotNull('home_location_id')
+            ->selectRaw('home_location_id, count(*) as c')
+            ->groupBy('home_location_id')
+            ->pluck('c', 'home_location_id');
+
         $locations = Location::query()
             ->whereHas('district', fn ($q) => $q->where('city_id', $cityId))
-            ->with('district:id,slug')
+            ->with(['district:id,slug', 'owner'])
             ->get()
-            ->map(fn (Location $l) => [
-                'slug' => $l->slug,
-                'name' => $l->name,
-                'type' => $l->type,
-                'district_slug' => $l->district->slug,
-                'is_open' => (bool) $l->is_open,
-                'map_x' => $l->map_x !== null ? (float) $l->map_x : null,
-                'map_y' => $l->map_y !== null ? (float) $l->map_y : null,
-            ])
+            ->map(function (Location $l) use ($character, $residentCounts) {
+                $owner = $l->owner;
+                $isMyHome = $character->home_location_id === $l->id;
+                $residents = (int) ($residentCounts[$l->id] ?? 0);
+
+                return [
+                    'id' => $l->id,
+                    'slug' => $l->slug,
+                    'name' => $l->name,
+                    'type' => $l->type->value,
+                    'is_open' => (bool) $l->is_open,
+                    'map_x' => $l->map_x,
+                    'map_y' => $l->map_y,
+                    'price' => $l->price,
+                    'capacity' => $l->capacity,
+                    'owner_name' => $owner?->name,
+                    'owner_kind' => $owner === null ? null : ($owner instanceof \App\Models\Organizations\Faction ? 'faction' : 'player'),
+                    'purpose' => $l->purpose,
+                    'is_mine' => $owner instanceof \App\Models\Life\Character && $owner->id === $character->id,
+                    'is_my_home' => $isMyHome,
+                    'others_live_here' => ($residents - ($isMyHome ? 1 : 0)) > 0,
+                    'district_slug' => $l->district->slug,
+                ];
+            })
             // The "My Apartment" pin follows the player's own house.
             ->map(fn (array $row) => $row['slug'] === 'riverside-apartments'
-                ? [...$row, 'name' => 'My Home', 'is_open' => true, 'map_x' => $home->map_x, 'map_y' => $home->map_y]
+                ? [
+                    ...$row,
+                    'name' => 'My Home',
+                    'is_open' => true,
+                    'map_x' => $home->map_x,
+                    'map_y' => $home->map_y,
+                    'capacity' => $home->capacity,
+                    'residents' => (int) ($residentCounts[$home->id] ?? 0),
+                ]
                 : $row)
             ->values();
 
@@ -97,6 +129,7 @@ class MenuController extends Controller
             'locations' => $locations,
             'dots' => $this->dotCounts(),
             'active_conflicts' => $conflicts,
+            'property_me' => $this->properties->context($character),
         ]);
     }
 

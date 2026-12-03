@@ -1,21 +1,23 @@
-import { useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
-import type { BusinessTypeOption } from '@/types/game';
+import type { BusinessLocationOption, BusinessTypeOption } from '@/types/game';
 
 type Props = {
     types: BusinessTypeOption[];
+    locations: BusinessLocationOption[];
     founding_cost: number;
 };
 
-export default function CreateBusiness({ types, founding_cost }: Props) {
+export default function CreateBusiness({ types, locations, founding_cost }: Props) {
     // One key per page visit, so a double-click can never charge twice.
     const [key] = useState(() => crypto.randomUUID());
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         type: types[0]?.value ?? '',
         description: '',
+        location: '',
     });
 
     const keyError = (errors as Record<string, string | undefined>).idempotency_key;
@@ -56,6 +58,29 @@ export default function CreateBusiness({ types, founding_cost }: Props) {
                             ))}
                         </select>
                         {errors.type && <p className="mt-1 text-sm text-red-400">{errors.type}</p>}
+                    </div>
+
+                    <div>
+                        <label htmlFor="location" className="block text-sm font-medium">
+                            Building (optional)
+                        </label>
+                        <select id="location" value={data.location} onChange={(e) => setData('location', e.target.value)} className={input}>
+                            <option value="">No building</option>
+                            {locations.map((l) => (
+                                <option key={l.id} value={l.id}>
+                                    {l.name} ({l.district})
+                                </option>
+                            ))}
+                        </select>
+                        {locations.length === 0 && (
+                            <p className="mt-1 text-xs text-slate-500">
+                                You have no free building set aside for business.{' '}
+                                <Link href="/properties" className="text-amber-400 hover:underline">
+                                    Browse properties
+                                </Link>
+                            </p>
+                        )}
+                        {errors.location && <p className="mt-1 text-sm text-red-400">{errors.location}</p>}
                     </div>
 
                     <div>

@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import type { ConflictArmy, ConflictContributor, ConflictDetail, ConflictFeedItem, ConflictMe } from '@/types/game';
+import BattleArena from '@/components/battle-arena';
 
 type Props = {
     conflict: ConflictDetail;
@@ -226,22 +227,16 @@ function Breakdown({ conflict }: { conflict: ConflictDetail }) {
                         </p>
                         <dl className="mt-2 space-y-1 font-mono text-xs">
                             <div className="flex justify-between gap-2">
-                                <dt className="text-slate-400">Fight points</dt>
-                                <dd>{r.combat}</dd>
-                            </div>
-                            <div className="flex justify-between gap-2">
-                                <dt className="text-slate-400">Influence ({r.rawInfluence} ÷ {s.influence_divisor})</dt>
-                                <dd>{r.influence}</dd>
-                            </div>
-                            <div className="flex justify-between gap-2">
-                                <dt className="text-slate-400">
-                                    Troops alive ({r.troops}/{r.sent} sent × {s.troop_weight})
-                                </dt>
-                                <dd>{r.troops * s.troop_weight}</dd>
+                                <dt className="text-slate-400">Troops sent</dt>
+                                <dd>{r.sent}</dd>
                             </div>
                             <div className="flex justify-between gap-2 border-t border-slate-800 pt-1 text-sm font-bold text-amber-400">
-                                <dt>Total</dt>
-                                <dd>{r.total}</dd>
+                                <dt>Troops left standing</dt>
+                                <dd>{r.troops}</dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                                <dt className="text-slate-400">Fight points (tie-breaker)</dt>
+                                <dd>{r.combat}</dd>
                             </div>
                         </dl>
                     </div>
@@ -265,6 +260,7 @@ function Breakdown({ conflict }: { conflict: ConflictDetail }) {
 export default function ConflictShow({ conflict, me, army, contributors, feed }: Props) {
     const [left, setLeft] = useState(conflict.seconds_left);
     const [busy, setBusy] = useState(false);
+    const [punch, setPunch] = useState(0);
     const done = conflict.phase === 'resolved';
 
     // Reset the clock whenever the server sends new numbers.
@@ -278,12 +274,15 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
         return () => clearInterval(id);
     }, [done]);
 
-    // Refresh scores, troops and phase while the conflict is still going.
+    // Refresh scores, troops and phase while the conflict is still going (faster during the fight).
     useEffect(() => {
         if (done) return;
-        const id = setInterval(() => router.reload({ only: ['conflict', 'me', 'army', 'contributors', 'feed'] }), 8000);
+        const id = setInterval(
+            () => router.reload({ only: ['conflict', 'me', 'army', 'contributors', 'feed'] }),
+            conflict.phase === 'active' ? 3000 : 8000,
+        );
         return () => clearInterval(id);
-    }, [done]);
+    }, [done, conflict.phase]);
 
     const a = conflict.attacker.score;
     const d = conflict.defender.score;
@@ -292,7 +291,10 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
     function fight() {
         router.post(`/conflicts/${conflict.id}/fight`, {}, {
             preserveScroll: true,
-            onStart: () => setBusy(true),
+            onStart: () => {
+                setBusy(true);
+                setPunch((n) => n + 1);
+            },
             onFinish: () => setBusy(false),
         });
     }
@@ -334,15 +336,15 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
                         )}
                     </div>
                 </div>
-
+                <BattleArena conflict={conflict} feed={feed} active={conflict.phase === 'active'} mySide={me.side} punch={punch} />
                 {!done && (
                     <div className={card}>
                         <h2 className="text-lg font-semibold">How winning works</h2>
                         <p className="mt-1 text-sm text-slate-400">
-                            When the fighting timer ends, each side's power is <strong className="text-slate-200">fight points</strong> +{' '}
-                            <strong className="text-slate-200">a quarter of its district influence</strong> +{' '}
-                            <strong className="text-slate-200">3 for every troop still alive</strong>. The higher power wins, and ties go to the defender.
-                            Every minute, troops on both sides kill each other, so send them early and send enough. Winners gain influence, losers lose some.
+                            <strong className="text-slate-200">Troops decide the war.</strong> Troops on both sides fight on the battlefield every few
+                            seconds, and the dots that die are gone for good. If one side is wiped out, the other wins at once. When the timer ends, the
+                            side with <strong className="text-slate-200">more troops left</strong> wins (fight points break a tie, then the defender).
+                            Your Fight button kills enemy troops, so use it to turn the tide. Winners gain influence, losers lose some.
                         </p>
                     </div>
                 )}

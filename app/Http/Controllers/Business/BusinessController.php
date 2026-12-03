@@ -14,6 +14,7 @@ use App\Models\Business\ProductionJob;
 use App\Models\Business\ProductionRecipe;
 use App\Models\Items\InventoryItem;
 use App\Models\Items\ItemDefinition;
+use App\Models\World\Location;
 use App\Services\Business\BusinessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class BusinessController extends Controller
 
         return Inertia::render('businesses/index', [
             'businesses' => Business::query()
+                ->with('location:id,name')
                 ->where('owner_character_id', $character->id)
                 ->orderBy('name')
                 ->get()
@@ -37,6 +39,7 @@ class BusinessController extends Controller
                     'type' => $b->type->value,
                     'type_label' => $b->type->label(),
                     'description' => $b->description,
+                    'location_name' => $b->location?->name,
                 ])
                 ->values(),
             'can_found' => $service->ownedCount($character) < $service->maxPerCharacter(),
@@ -46,13 +49,22 @@ class BusinessController extends Controller
 
     public function create(Request $request, BusinessService $service): Response|RedirectResponse
     {
-        if ($service->ownedCount($request->user()->character) >= $service->maxPerCharacter()) {
+        $character = $request->user()->character;
+
+        if ($service->ownedCount($character) >= $service->maxPerCharacter()) {
             return redirect()->route('businesses.index')->with('status', 'You already own the maximum number of businesses.');
         }
 
         return Inertia::render('businesses/create', [
             'types' => collect(BusinessType::cases())
                 ->map(fn (BusinessType $t) => ['value' => $t->value, 'label' => $t->label()])
+                ->values(),
+            'locations' => $service->availableLocations($character)
+                ->map(fn (Location $l) => [
+                    'id' => $l->id,
+                    'name' => $l->name,
+                    'district' => $l->district->name,
+                ])
                 ->values(),
             'founding_cost' => $service->foundingCost(),
         ]);
@@ -68,6 +80,7 @@ class BusinessController extends Controller
             BusinessType::from($data['type']),
             $data['description'] ?? null,
             $data['idempotency_key'],
+            isset($data['location']) ? (int) $data['location'] : null,
         );
 
         return redirect()->route('businesses.show', $business)->with('status', "{$business->name} founded.");
@@ -77,6 +90,8 @@ class BusinessController extends Controller
     {
         $character = $request->user()->character;
         abort_unless($business->owner_character_id === $character->id, 404);
+
+        $business->loadMissing('location:id,name');
 
         $stockRows = InventoryItem::forOwner($business)->with('definition')->get();
         $backpackRows = InventoryItem::forOwner($character)->with('definition')->get();
@@ -113,6 +128,7 @@ class BusinessController extends Controller
                 'type' => $business->type->value,
                 'type_label' => $business->type->label(),
                 'description' => $business->description,
+                'location_name' => $business->location?->name,
             ],
             'treasury' => ['balance' => (int) $business->treasury()->value('balance')],
             'stock' => $stockRows->map(fn (InventoryItem $r) => [
