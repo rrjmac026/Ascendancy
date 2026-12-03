@@ -15,6 +15,18 @@ type Props = {
     property_me: PropertyMe;
 };
 
+const SHORTCUTS = [
+    { href: '/dashboard', icon: '📊', label: 'Dashboard' },
+    { href: '/inventory', icon: '🎒', label: 'Backpack' },
+    { href: '/jobs', icon: '💼', label: 'Jobs' },
+    { href: '/wallet', icon: '🏦', label: 'Wallet' },
+    { href: '/shops', icon: '🛒', label: 'Shops' },
+    { href: '/market', icon: '🏪', label: 'Market' },
+    { href: '/businesses', icon: '🏢', label: 'Businesses' },
+    { href: '/properties?scope=all', icon: '🏗️', label: 'Properties' },
+    { href: '/conflicts?scope=all', icon: '⚔️', label: 'Conflicts' },
+];
+
 type Shared = { flash?: { status: string | null; error?: string | null }; errors?: Record<string, string> };
 type Toast = { msg: string; bad?: boolean };
 
@@ -160,31 +172,25 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                 </header>
 
                 {/* clock + shortcuts + log out */}
-                <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
+                <div className="absolute right-3 top-3 z-10 flex max-w-[calc(100vw-6rem)] flex-wrap items-center justify-end gap-2">
                     <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-right backdrop-blur">
                         <p className="text-xl font-bold leading-none">
                             {PHASE_ICON[phase]} {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </p>
                         <p className="text-xs text-slate-400">{cap(phase)} in Port Meridian</p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => go('/dashboard')}
-                        aria-label="Open dashboard"
-                        title="Dashboard"
-                        className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-2xl hover:border-amber-400"
-                    >
-                        📊
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => go('/inventory')}
-                        aria-label="Open backpack"
-                        title="Backpack"
-                        className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-2xl hover:border-amber-400"
-                    >
-                        🎒
-                    </button>
+                    {SHORTCUTS.map((s) => (
+                        <button
+                            key={s.href}
+                            type="button"
+                            onClick={() => go(s.href)}
+                            aria-label={s.label}
+                            title={s.label}
+                            className="rounded-2xl border border-white/15 bg-slate-950/80 px-3 py-2 text-xl hover:border-amber-400"
+                        >
+                            {s.icon}
+                        </button>
+                    ))}
                     <button
                         type="button"
                         onClick={() => router.post('/logout')}

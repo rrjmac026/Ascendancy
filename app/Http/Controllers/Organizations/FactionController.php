@@ -18,13 +18,20 @@ use Inertia\Response;
 
 class FactionController extends Controller
 {
-    public function index(Request $request, FactionService $service): Response
+    public function index(Request $request, FactionService $service): Response|RedirectResponse
     {
         $character = $request->user()->character;
         $mine = FactionMembership::with('faction')->where('active_character_id', $character->id)->first();
+        $all = $request->query('scope') === 'all';
+
+        // My view: members go straight to their own faction.
+        if (! $all && $mine !== null && $mine->status === FactionMembership::ACTIVE) {
+            return redirect()->route('factions.show', $mine->faction);
+        }
 
         return Inertia::render('factions/index', [
-            'factions' => Faction::query()
+            'scope' => $all ? 'all' : 'mine',
+            'factions' => ! $all ? [] : Faction::query()
                 ->withCount('activeMembers')
                 ->orderBy('name')
                 ->get()

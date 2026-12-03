@@ -51,13 +51,8 @@ const TINT: Record<Phase, string> = {
 // World positions (0..300). Pins with a `slug` take their position from the database; the rest use these.
 export const TOWN_PINS: Pin[] = [
     { id: 'activities', slug: 'community-gym', label: 'Park & Gym', icon: '🏃', x: 125.6, y: 137.1, href: '/activities' },
-    { id: 'jobs', slug: 'employment-office', label: 'Job Center', icon: '💼', x: 245.8, y: 76.5, href: '/jobs' },
-    { id: 'bank', slug: 'central-bank', label: 'Meridian Bank', icon: '🏦', x: 246.7, y: 23.9, href: '/wallet' },
     { id: 'home', slug: 'riverside-apartments', label: 'My Apartment', icon: '🏠', x: 82.5, y: 111.6 },
-    { id: 'shops', slug: 'riverside-market', label: 'Riverside Market', icon: '🛒', x: 109.5, y: 164.2, href: '/shops' },
-    { id: 'biz', label: 'Business District', icon: '🏢', x: 216, y: 24, href: '/businesses' },
-    { id: 'factions', label: 'Faction Row', icon: '🏴', x: 116.6, y: 194.5, href: '/factions' },
-    { id: 'property', label: 'Property Office', icon: '\u{1F3D7}\u{FE0F}', x: 140, y: 100, href: '/properties' },
+    { id: 'factions', label: 'Faction Row', icon: '🏴', x: 116.6, y: 194.5, href: '/factions?scope=all' },
     { id: 'law', slug: 'central-police', label: 'Police Precinct', icon: '🚔', x: 279, y: 33.5, locked: 5 },
     { id: 'hall', slug: 'city-hall', label: 'City Hall', icon: '🏛️', x: 285.3, y: 63.8, locked: 7 },
 ];

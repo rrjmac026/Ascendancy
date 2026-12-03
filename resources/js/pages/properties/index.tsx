@@ -1,16 +1,17 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import { idempotencyHeaders, newIdempotencyKey } from '@/lib/idempotency';
 import type { PropertyMe, PropertyRow } from '@/types/game';
 
-type Props = { properties: PropertyRow[]; me: PropertyMe };
+
+type Props = { scope: 'mine' | 'all'; properties: PropertyRow[]; me: PropertyMe };
 type Purpose = 'hq' | 'business' | 'home';
 
 const TYPE_ICON: Record<string, string> = { business: '🏢', workplace: '🏭', home: '🏠', market: '🛒', training: '🏋️', strategic: '⚓' };
 
-export default function PropertiesIndex({ properties, me }: Props) {
+export default function PropertiesIndex({ scope, properties, me }: Props) {
     const [purpose, setPurpose] = useState<Record<number, Purpose>>({});
     const [busy, setBusy] = useState<number | null>(null);
 
@@ -35,9 +36,11 @@ export default function PropertiesIndex({ properties, me }: Props) {
             <div className="mx-auto max-w-4xl space-y-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h1 className="text-xl font-semibold">Property Office</h1>
+                        <h1 className="text-xl font-semibold">{scope === 'all' ? 'Property Office' : 'My properties'}</h1>
                         <p className="text-sm text-slate-400">
-                            Buy a building as a business site, or as your faction&apos;s headquarters. The price is paid once and is not refunded.
+                            {scope === 'all'
+                                ? 'Buy a building as a business site, or as your faction\u2019s headquarters. The price is paid once and is not refunded.'
+                                : 'Buildings you own.'}
                         </p>
                     </div>
                     <div className="text-right text-sm">
@@ -55,7 +58,14 @@ export default function PropertiesIndex({ properties, me }: Props) {
                 </div>
 
                 {byDistrict.length === 0 && (
-                    <p className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">No buildings are for sale right now.</p>
+                    <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
+                        <p>{scope === 'all' ? 'No buildings are for sale right now.' : 'You do not own any buildings yet.'}</p>
+                        {scope === 'mine' && (
+                            <Link href="/properties?scope=all" className="mt-3 inline-block font-semibold text-amber-400 hover:underline">
+                                Browse the Property Office →
+                            </Link>
+                        )}
+                    </div>
                 )}
 
                 {byDistrict.map(([district, rows]) => (

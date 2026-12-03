@@ -14,6 +14,7 @@ type Props = {
     can_declare: boolean;
     blocked_reason: string | null;
     declare_cost: number;
+    scope: 'mine' | 'all';
 };
 
 const card = 'rounded-xl border border-slate-800 bg-slate-900 p-5';
@@ -55,6 +56,8 @@ function ConflictCard({ c }: { c: ConflictRow }) {
         </li>
     );
 }
+
+
 
 function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[]; districts: ConflictDistrict[]; cost: number }) {
     // One key per page visit, so a double-click can never declare twice.
@@ -113,27 +116,29 @@ function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[];
     );
 }
 
-export default function ConflictsIndex({ open, recent, districts, targets, my_faction, can_declare, blocked_reason, declare_cost }: Props) {
+export default function ConflictsIndex({ scope, open, recent, districts, targets, my_faction, can_declare, blocked_reason, declare_cost }: Props) {
     return (
         <GameLayout title="Conflicts">
             <div className="mx-auto max-w-3xl space-y-4">
-                <h1 className="text-xl font-semibold">Conflicts</h1>
+                <h1 className="text-xl font-semibold">{scope === 'all' ? 'The city is quiet. For now.' : 'Your faction is not at war.'}</h1>
 
-                <div className={card}>
-                    <h2 className="text-lg font-semibold">Declare a conflict</h2>
-                    {my_faction && <p className="mt-1 text-xs text-slate-500">Your faction: {my_faction.name}</p>}
-                    <div className="mt-3">
-                        {can_declare ? (
-                            <DeclareForm targets={targets} districts={districts} cost={declare_cost} />
-                        ) : (
-                            <p className="text-sm text-slate-400">{blocked_reason}</p>
-                        )}
+                {scope === 'mine' && (
+                    <div className={card}>
+                        <h2 className="text-lg font-semibold">Declare a conflict</h2>
+                        {my_faction && <p className="mt-1 text-xs text-slate-500">Your faction: {my_faction.name}</p>}
+                        <div className="mt-3">
+                            {can_declare ? (
+                                <DeclareForm targets={targets} districts={districts} cost={declare_cost} />
+                            ) : (
+                                <p className="text-sm text-slate-400">{blocked_reason}</p>
+                            )}
+                        </div>
+                        <p className="mt-3 text-xs text-slate-500">
+                            Declaring burns {formatMoney(declare_cost)} from the faction treasury. Only members who joined before the declaration
+                            can fight.
+                        </p>
                     </div>
-                    <p className="mt-3 text-xs text-slate-500">
-                        Declaring burns {formatMoney(declare_cost)} from the faction treasury. Only members who joined before the declaration can
-                        fight.
-                    </p>
-                </div>
+                )}
 
                 <div>
                     <h2 className="mb-2 text-lg font-semibold">Open conflicts</h2>

@@ -6,9 +6,13 @@ import type { Character, Wallet } from '@/types/game';
 type Props = {
     character: Character;
     wallet: Wallet;
+    faction: { slug: string; name: string; rank: string | null } | null;
+    wars: { id: number; attacker: string; defender: string; district: string; phase: string }[];
+    job: { name: string; wage: number; location: string | null } | null;
+    businesses: { slug: string; name: string; type_label: string }[];
 };
 
-export default function Dashboard({ character, wallet }: Props) {
+export default function Dashboard({ character, wallet, faction, wars, job, businesses }: Props) {
     const energyPercent = Math.round((character.energy / character.max_energy) * 100);
     const stats = Object.entries(character.stats ?? {});
 
@@ -49,6 +53,89 @@ export default function Dashboard({ character, wallet }: Props) {
                     <Link href="/wallet" className="mt-4 inline-block text-sm text-amber-400 hover:underline">
                         View transactions
                     </Link>
+                </section>
+
+                <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+                    <h2 className="text-sm font-medium uppercase tracking-wide text-slate-400">Faction</h2>
+                    {faction ? (
+                        <>
+                            <p className="mt-2 text-lg font-semibold">{faction.name}</p>
+                            {faction.rank && <p className="text-xs text-slate-500">{faction.rank}</p>}
+                            <Link href={`/factions/${faction.slug}`} className="mt-4 inline-block text-sm text-amber-400 hover:underline">
+                                Open faction
+                            </Link>
+                        </>
+                    ) : (
+                        <>
+                            <p className="mt-2 text-sm text-slate-400">You are not in a faction.</p>
+                            <Link href="/factions?scope=all" className="mt-4 inline-block text-sm text-amber-400 hover:underline">
+                                Find one to join
+                            </Link>
+                        </>
+                    )}
+                </section>
+
+                <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+                    <h2 className="text-sm font-medium uppercase tracking-wide text-slate-400">My wars</h2>
+                    {wars.length === 0 ? (
+                        <p className="mt-2 text-sm text-slate-400">Your faction is not at war.</p>
+                    ) : (
+                        <ul className="mt-2 space-y-2 text-sm">
+                            {wars.map((w) => (
+                                <li key={w.id}>
+                                    <Link href={`/conflicts/${w.id}`} className="text-amber-400 hover:underline">
+                                        {w.attacker} vs {w.defender}
+                                    </Link>
+                                    <span className="text-xs text-slate-500"> · {w.district} · {w.phase}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+
+                <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+                    <h2 className="text-sm font-medium uppercase tracking-wide text-slate-400">Job</h2>
+                    {job ? (
+                        <>
+                            <p className="mt-2 text-lg font-semibold">{job.name}</p>
+                            <p className="text-xs text-slate-500">
+                                {formatMoney(job.wage)} per shift{job.location && ` · ${job.location}`}
+                            </p>
+                            <Link href="/activities" className="mt-4 inline-block text-sm text-amber-400 hover:underline">
+                                Start a shift
+                            </Link>
+                        </>
+                    ) : (
+                        <>
+                            <p className="mt-2 text-sm text-slate-400">You are unemployed.</p>
+                            <Link href="/jobs" className="mt-4 inline-block text-sm text-amber-400 hover:underline">
+                                Find a job
+                            </Link>
+                        </>
+                    )}
+                </section>
+
+                <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
+                    <h2 className="text-sm font-medium uppercase tracking-wide text-slate-400">Businesses</h2>
+                    {businesses.length === 0 ? (
+                        <>
+                            <p className="mt-2 text-sm text-slate-400">You do not own a business.</p>
+                            <Link href="/businesses" className="mt-4 inline-block text-sm text-amber-400 hover:underline">
+                                Start one
+                            </Link>
+                        </>
+                    ) : (
+                        <ul className="mt-2 space-y-2 text-sm">
+                            {businesses.map((b) => (
+                                <li key={b.slug}>
+                                    <Link href={`/businesses/${b.slug}`} className="text-amber-400 hover:underline">
+                                        {b.name}
+                                    </Link>
+                                    <span className="text-xs text-slate-500"> · {b.type_label}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </section>
 
                 <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 md:col-span-2">

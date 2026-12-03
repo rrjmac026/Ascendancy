@@ -54,21 +54,19 @@ const GROUPS: { title: string; items: Item[] }[] = [
         ],
     },
     {
-        title: 'Economy',
+        title: 'My Stuff',
         items: [
-            { href: '/shops', label: 'Shops', icon: '🛒' },
             { href: '/wallet', label: 'Wallet', icon: '💰' },
             { href: '/inventory', label: 'Backpack', icon: '🎒' },
-            { href: '/properties', label: 'Properties', icon: '🏗️' },
-            { href: '/businesses', label: 'Businesses', icon: '🏢' },
-            { href: '/market', label: 'Market', icon: '🏪' },
+            { href: '/properties', label: 'My Properties', icon: '🏗️' },
+            { href: '/businesses', label: 'My Businesses', icon: '🏢' },
         ],
     },
     {
         title: 'Society',
         items: [
-            { href: '/factions', label: 'Factions', icon: '🏴' },
-            { href: '/conflicts', label: 'Conflicts', icon: '⚔️' },
+            { href: '/factions', label: 'My Faction', icon: '🏴' },
+            { href: '/conflicts', label: 'My Conflicts', icon: '⚔️' },
         ],
     },
 ];

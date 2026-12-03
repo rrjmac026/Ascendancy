@@ -37,13 +37,20 @@ class ConflictController extends Controller
 
         $relations = ['attacker:id,name,slug', 'defender:id,name,slug', 'district:id,name', 'winner:id,name'];
 
+        $all = $request->query('scope') === 'all';
+        $mineOnly = fn ($q) => $mine !== null
+            ? $q->where(fn ($w) => $w->where('attacker_faction_id', $mine->faction_id)->orWhere('defender_faction_id', $mine->faction_id))
+            : $q->whereRaw('1 = 0');
+
         $open = Conflict::with($relations)
             ->where('status', '!=', ConflictStatus::Resolved->value)
+            ->when(! $all, $mineOnly)
             ->orderBy('starts_at')
             ->get();
 
         $recent = Conflict::with($relations)
             ->where('status', ConflictStatus::Resolved->value)
+            ->when(! $all, $mineOnly)
             ->orderByDesc('resolved_at')
             ->limit(10)
             ->get();
@@ -100,6 +107,7 @@ class ConflictController extends Controller
             'can_declare' => $blocked === null,
             'blocked_reason' => $blocked,
             'declare_cost' => $service->declarationCost(),
+            'scope' => $all ? 'all' : 'mine',
         ]);
     }
 

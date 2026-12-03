@@ -18,8 +18,18 @@ class PropertyController extends Controller
     public function index(Request $request): Response
     {
         $character = $request->user()->character()->firstOrFail();
+        $all = $request->query('scope') === 'all';
 
-        return Inertia::render('properties/index', $this->properties->overview($character));
+        $data = $this->properties->overview($character);
+        if (! $all) {
+            $data['properties'] = collect($data['properties'])
+                ->filter(fn ($p) => (bool) data_get($p, 'is_mine'))
+                ->values()
+                ->all();
+        }
+        $data['scope'] = $all ? 'all' : 'mine';
+
+        return Inertia::render('properties/index', $data);
     }
 
     public function buy(Request $request, Location $location): RedirectResponse
