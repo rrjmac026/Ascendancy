@@ -48,6 +48,7 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
     );
 
     const [selected, setSelected] = useState<string | null>(null);
+    const [clear, setClear] = useState(false);
 
     // Show the result of a purchase (or its error) when the page comes back.
     useEffect(() => {
@@ -140,65 +141,80 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                     conflicts={active_conflicts}
                     properties={properties}
                     onProperty={(l) => setSelected(l.slug)}
+                    hideLegend={clear}
                 />
 
                 {/* player HUD: just the avatar until you hover it */}
-                <header className="group absolute left-3 top-3 z-10 flex items-center rounded-full border border-white/15 bg-slate-950/80 p-2 backdrop-blur transition-all duration-300 hover:rounded-r-2xl focus-within:rounded-r-2xl">
-                    <button
-                        type="button"
-                        onClick={() => setApartment(true)}
-                        aria-label="Open my apartment"
-                        className="grid size-16 shrink-0 place-items-center rounded-full border-4 border-amber-400 bg-slate-800 text-xl font-bold text-amber-300"
-                    >
-                        {character.name.slice(0, 2).toUpperCase()}
-                    </button>
-                    <div className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-72 group-hover:opacity-100 group-focus-within:max-w-72 group-focus-within:opacity-100">
-                        <div className="min-w-44 pl-3 pr-3">
-                            <p className="text-lg font-bold leading-tight">{character.name}</p>
-                            <p className="text-xs text-slate-400">
-                                {[character.district?.name, character.city?.name].filter(Boolean).join(', ')}
-                            </p>
-                            <div className="mt-1.5 flex items-center gap-2" title={`Energy ${character.energy} / ${character.max_energy}`}>
-                                <span className="text-sm">⚡</span>
-                                <div className="flex flex-1 gap-0.5">
-                                    {Array.from({ length: 10 }, (_, i) => (
-                                        <i key={i} className={`h-3 flex-1 rounded-sm ${i < segs ? 'bg-amber-400 shadow-[0_0_8px_#ffa90a]' : 'bg-slate-700'}`} />
-                                    ))}
+                {!clear && (
+                    <header className="group absolute left-3 top-3 z-10 flex items-center rounded-full border border-white/15 bg-slate-950/80 p-2 backdrop-blur transition-all duration-300 hover:rounded-r-2xl focus-within:rounded-r-2xl">
+                        <button
+                            type="button"
+                            onClick={() => setApartment(true)}
+                            aria-label="Open my apartment"
+                            className="grid size-16 shrink-0 place-items-center rounded-full border-4 border-amber-400 bg-slate-800 text-xl font-bold text-amber-300"
+                        >
+                            {character.name.slice(0, 2).toUpperCase()}
+                        </button>
+                        <div className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-72 group-hover:opacity-100 group-focus-within:max-w-72 group-focus-within:opacity-100">
+                            <div className="min-w-44 pl-3 pr-3">
+                                <p className="text-lg font-bold leading-tight">{character.name}</p>
+                                <p className="text-xs text-slate-400">
+                                    {[character.district?.name, character.city?.name].filter(Boolean).join(', ')}
+                                </p>
+                                <div className="mt-1.5 flex items-center gap-2" title={`Energy ${character.energy} / ${character.max_energy}`}>
+                                    <span className="text-sm">⚡</span>
+                                    <div className="flex flex-1 gap-0.5">
+                                        {Array.from({ length: 10 }, (_, i) => (
+                                            <i key={i} className={`h-3 flex-1 rounded-sm ${i < segs ? 'bg-amber-400 shadow-[0_0_8px_#ffa90a]' : 'bg-slate-700'}`} />
+                                        ))}
+                                    </div>
                                 </div>
+                                <p className="mt-1 font-mono text-sm font-bold text-amber-400">{formatMoney(wallet.available)}</p>
                             </div>
-                            <p className="mt-1 font-mono text-sm font-bold text-amber-400">{formatMoney(wallet.available)}</p>
                         </div>
-                    </div>
-                </header>
+                    </header>
+                )}
 
                 {/* clock + shortcuts + log out */}
-                <div className="absolute right-3 top-3 z-10 flex max-w-[calc(100vw-6rem)] flex-wrap items-center justify-end gap-2">
-                    <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-right backdrop-blur">
-                        <p className="text-xl font-bold leading-none">
-                            {PHASE_ICON[phase]} {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                        <p className="text-xs text-slate-400">{cap(phase)} in Port Meridian</p>
-                    </div>
-                    {SHORTCUTS.map((s) => (
+                {!clear && (
+                    <div className="absolute right-3 top-3 z-10 flex max-w-[calc(100vw-6rem)] flex-wrap items-center justify-end gap-2">
+                        <div className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2 text-right backdrop-blur">
+                            <p className="text-xl font-bold leading-none">
+                                {PHASE_ICON[phase]} {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                            <p className="text-xs text-slate-400">{cap(phase)} in Port Meridian</p>
+                        </div>
+                        {SHORTCUTS.map((s) => (
+                            <button
+                                key={s.href}
+                                type="button"
+                                onClick={() => go(s.href)}
+                                aria-label={s.label}
+                                title={s.label}
+                                className="rounded-2xl border border-white/15 bg-slate-950/80 px-3 py-2 text-xl hover:border-amber-400"
+                            >
+                                {s.icon}
+                            </button>
+                        ))}
                         <button
-                            key={s.href}
                             type="button"
-                            onClick={() => go(s.href)}
-                            aria-label={s.label}
-                            title={s.label}
-                            className="rounded-2xl border border-white/15 bg-slate-950/80 px-3 py-2 text-xl hover:border-amber-400"
+                            onClick={() => router.post('/logout')}
+                            className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-3 text-sm hover:border-amber-400"
                         >
-                            {s.icon}
+                            Log out
                         </button>
-                    ))}
-                    <button
-                        type="button"
-                        onClick={() => router.post('/logout')}
-                        className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-3 text-sm hover:border-amber-400"
-                    >
-                        Log out
-                    </button>
-                </div>
+                    </div>
+                )}
+
+                <button
+                    type="button"
+                    onClick={() => setClear((c) => !c)}
+                    aria-label={clear ? 'Show interface' : 'Clear view'}
+                    title={clear ? 'Show interface' : 'Clear view'}
+                    className="absolute bottom-40 right-3 z-10 rounded-xl border border-white/15 bg-slate-950/85 px-4 py-2 text-lg shadow-lg backdrop-blur hover:bg-amber-400"
+                >
+                    {clear ? '👁️' : '🙈'}
+                </button>
 
                 {toast && (
                     <div

@@ -368,9 +368,12 @@ type Props = {
     onProperty?: (l: MapLocation) => void;
     /** districts currently at war; each gets a pulsing red ring */
     conflicts?: ActiveConflict[];
+
+    hideLegend?: boolean;
+    
 };
 
-export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPoint, districts = [], dots, conflicts = [], properties = [], onProperty }: Props) {
+export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPoint, districts = [], dots, conflicts = [], properties = [], onProperty, hideLegend = false }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
     const [zoom, setZoom] = useState(DEFAULT_ZOOM);
         // Buttons, labels and walkers shrink as you zoom out (and never grow past normal size).
@@ -612,7 +615,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                 </div>
             </div>
 
-            {dots && <Legend counts={dots} />}
+            {dots && !hideLegend && <Legend counts={dots} />}
 
             {/* zoom */}
             <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-xl border border-white/15 bg-slate-950/85 text-white shadow-lg backdrop-blur">
