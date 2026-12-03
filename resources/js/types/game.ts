@@ -286,6 +286,7 @@ export type ConflictDistrict = {
     slug: string;
     name: string;
     leaders: { faction_name: string; points: number }[];
+    pays: { faction_name: string; amount: number } | null;
 };
 
 export type ConflictSummary = {

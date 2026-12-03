@@ -76,5 +76,11 @@ return [
         'tick_seconds' => 60,            // one battle round per minute
         'fight_kill_divisor' => 5,       // each war action kills (points / this) enemy troops
         'max_catchup_ticks' => 20,       // bounded catch-up after downtime
+        'shield_minutes' => 0,          // after a war ends, the winner can't be attacked for this long/ Testing phase
+    ],
+
+    'district_income' => [
+        'base' => 10_000,    // minor units per hour (100.00 ASD) for leading a district
+        'per_point' => 100,  // plus this much per influence point (100 influence = +100.00 ASD)
     ],
 ];

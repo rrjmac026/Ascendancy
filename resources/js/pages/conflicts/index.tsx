@@ -161,6 +161,13 @@ export default function ConflictsIndex({ open, recent, districts, targets, my_fa
                                         {d.leaders.map((l) => `${l.faction_name} (${l.points})`).join(' · ')}
                                     </p>
                                 )}
+                                {d.pays ? (
+                                    <p className="mt-0.5 text-xs text-amber-400">
+                                        💰 Pays {d.pays.faction_name} {formatMoney(d.pays.amount)}/hour
+                                    </p>
+                                ) : (
+                                    d.leaders.length > 0 && <p className="mt-0.5 text-xs text-slate-500">Tied at the top, so it pays nobody.</p>
+                                )}
                             </li>
                         ))}
                     </ul>

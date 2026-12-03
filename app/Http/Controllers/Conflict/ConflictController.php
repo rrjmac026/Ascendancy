@@ -20,10 +20,11 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use App\Models\Conflict\ConflictEvent;
+use App\Services\Conflict\DistrictIncomeService;
 
 class ConflictController extends Controller
 {
-    public function index(Request $request, ConflictService $service): Response
+    public function index(Request $request, ConflictService $service, DistrictIncomeService $income): Response
     {
         $character = $request->user()->character;
 
@@ -75,14 +76,24 @@ class ConflictController extends Controller
         return Inertia::render('conflicts/index', [
             'open' => $open->map(fn (Conflict $c) => $this->row($c))->values(),
             'recent' => $recent->map(fn (Conflict $c) => $this->row($c))->values(),
-            'districts' => $districts->map(fn (District $d) => [
-                'slug' => $d->slug,
-                'name' => $d->name,
-                'leaders' => ($influence[$d->id] ?? collect())->take(3)->map(fn (DistrictInfluence $i) => [
-                    'faction_name' => $i->faction->name,
-                    'points' => $i->points,
-                ])->values(),
-            ])->values(),
+            'districts' => $districts->map(function (District $d) use ($influence, $income) {
+                $rows = $influence[$d->id] ?? collect();
+                $top = $rows->first();
+                $tied = $top !== null && $rows->count() > 1 && $rows->get(1)->points === $top->points;
+
+                return [
+                    'slug' => $d->slug,
+                    'name' => $d->name,
+                    'leaders' => $rows->take(3)->map(fn (DistrictInfluence $i) => [
+                        'faction_name' => $i->faction->name,
+                        'points' => $i->points,
+                    ])->values(),
+                    // Who gets paid each hour, and how much. Null when nobody leads or the top is tied.
+                    'pays' => $top !== null && ! $tied
+                        ? ['faction_name' => $top->faction->name, 'amount' => $income->incomeFor($top->points)]
+                        : null,
+                ];
+            })->values(),
             'targets' => $targets,
             'my_faction' => $mine ? ['slug' => $mine->faction->slug, 'name' => $mine->faction->name, 'is_leader' => $isLeader] : null,
             'can_declare' => $blocked === null,

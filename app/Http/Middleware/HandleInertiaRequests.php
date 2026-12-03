@@ -4,6 +4,9 @@ namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use App\Enums\Conflict\ConflictStatus;
+use App\Models\Conflict\Conflict;
+use App\Models\Organizations\FactionMembership;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -45,6 +48,42 @@ class HandleInertiaRequests extends Middleware
                 'status' => fn () => $request->session()->get('status'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            'war_alert' => fn () => $this->warAlert($request),
+        ];
+    }
+
+        /** The open war the player's faction is in, if any. */
+    private function warAlert(Request $request): ?array
+    {
+        $character = $request->user()?->character;
+        if ($character === null) {
+            return null;
+        }
+
+        $membership = FactionMembership::where('character_id', $character->id)
+            ->where('status', FactionMembership::ACTIVE)
+            ->first();
+        if ($membership === null) {
+            return null;
+        }
+
+        $conflict = Conflict::with(['attacker:id,name', 'defender:id,name', 'district:id,name'])
+            ->where('status', '!=', ConflictStatus::Resolved->value)
+            ->where(fn ($q) => $q
+                ->where('attacker_faction_id', $membership->faction_id)
+                ->orWhere('defender_faction_id', $membership->faction_id))
+            ->first();
+        if ($conflict === null) {
+            return null;
+        }
+
+        return [
+            'id' => $conflict->id,
+            'role' => $conflict->defender_faction_id === $membership->faction_id ? 'defender' : 'attacker',
+            'attacker' => $conflict->attacker->name,
+            'defender' => $conflict->defender->name,
+            'district' => $conflict->district->name,
+            'phase' => $conflict->phase(),
         ];
     }
 }

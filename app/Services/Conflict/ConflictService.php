@@ -80,8 +80,19 @@ class ConflictService
                 $busy = Conflict::where('status', '!=', ConflictStatus::Resolved->value)
                     ->where(fn ($q) => $q->whereIn('attacker_faction_id', $ids)->orWhereIn('defender_faction_id', $ids))
                     ->exists();
-                if ($busy) {
-                    throw new GameRuleException('One of the factions is already in a conflict.');
+                $shieldMinutes = (int) config('ascendancy.conflict.shield_minutes', 30);
+                if ($shieldMinutes > 0) {
+                    // The defender lost a recent war: it took part, and somebody else won.
+                    $shielded = Conflict::where('status', ConflictStatus::Resolved->value)
+                        ->where('resolved_at', '>', now()->subMinutes($shieldMinutes))
+                        ->whereNotNull('winner_faction_id')
+                        ->where('winner_faction_id', '!=', $defender->id)
+                        ->where(fn ($q) => $q->where('attacker_faction_id', $defender->id)->orWhere('defender_faction_id', $defender->id))
+                        ->exists();
+
+                    if ($shielded) {
+                        throw new GameRuleException("{$defender->name} just lost a war and is protected for {$shieldMinutes} minutes.");
+                    }
                 }
 
                 $cooldown = (int) config('ascendancy.conflict.cooldown_minutes', 60);

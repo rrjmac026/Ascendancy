@@ -10,3 +10,5 @@ Schedule::command('production:process')->everyMinute()->withoutOverlapping();
 
 // Due-time scan: starts and resolves conflicts.
 Schedule::command('conflicts:process')->everyMinute()->withoutOverlapping();
+
+Schedule::command('districts:income')->hourly()->withoutOverlapping();

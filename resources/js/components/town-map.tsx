@@ -393,6 +393,16 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
         };
     }, [warOn]);
 
+    // When a war ends, the district may have a new leader: refresh the control circles once.
+    const prevIds = useRef<number[]>([]);
+    useEffect(() => {
+        const ids = conflicts.map((c) => c.id);
+        if (prevIds.current.some((id) => !ids.includes(id))) {
+            router.reload({ only: ['districts'] });
+        }
+        prevIds.current = ids;
+    }, [conflicts]);
+
     return (
         <div className="absolute inset-0">
             <div ref={scroller} className="absolute inset-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -488,30 +498,19 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                             );
                         })}
                     {/* war rings */}
+                    {/* war rings (the labels are drawn above the pins, further down) */}
                     {conflicts.map((c) => {
                         const d = districts.find((x) => x.slug === c.district_slug);
                         if (!d || d.map_x == null || d.map_y == null || d.map_radius == null) return null;
                         return (
                             <div
                                 key={c.id}
-                                className="pin-anim pointer-events-none absolute grid -translate-x-1/2 -translate-y-1/2 animate-pulse place-items-center rounded-full border-4 border-red-500 bg-red-500/15"
+                                className="pin-anim pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 animate-pulse rounded-full border-4 border-red-500 bg-red-500/15"
                                 style={{ left: `${d.map_x}%`, top: `${d.map_y}%`, width: `${d.map_radius * 2}%`, aspectRatio: '1' }}
                                 title={`${c.attacker_name} vs ${c.defender_name} in ${d.name}`}
-                            >
-                                <span className="flex flex-col items-center gap-1">
-                                    <span className="rounded-full bg-red-600 px-3 py-0.5 text-sm font-bold text-white shadow-lg">⚔ {c.label ?? 'War'}</span>
-                                    <span className="whitespace-nowrap rounded-full bg-slate-950/85 px-2 py-0.5 text-xs font-semibold text-white">
-                                        <span className="text-red-300">{c.attacker_name} 🪖{c.attacker_troops}</span>
-                                        <span className="mx-1 text-slate-500">vs</span>
-                                        <span className="text-sky-300">🪖{c.defender_troops} {c.defender_name}</span>
-                                    </span>
-                                </span>
-                            </div>
+                            />
                         );
                     })}
-
-                    {warOn && <Marches conflicts={conflicts} districts={districts} />}
-                    {warOn && <BattleFx conflicts={conflicts} districts={districts} />}
 
                     {dots && <WalkingDots counts={dots} />}
 
@@ -538,6 +537,30 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, art, districts
                             </span>
                         </button>
                     ))}
+                                        {warOn && <Marches conflicts={conflicts} districts={districts} />}
+                    {warOn && <BattleFx conflicts={conflicts} districts={districts} />}
+
+                    {/* war labels: drawn last so no pin can hide them, and placed on the top edge of the ring */}
+                    {conflicts.map((c) => {
+                        const d = districts.find((x) => x.slug === c.district_slug);
+                        if (!d || d.map_x == null || d.map_y == null || d.map_radius == null) return null;
+                        // The ring is a circle in pixels, so its vertical radius in map percent is radius × 16/9.
+                        const top = Math.min(94, Math.max(6, d.map_y - d.map_radius * (16 / 9)));
+                        return (
+                            <div
+                                key={`label-${c.id}`}
+                                className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1"
+                                style={{ left: `${d.map_x}%`, top: `${top}%` }}
+                            >
+                                <span className="rounded-full bg-red-600 px-3 py-0.5 text-sm font-bold text-white shadow-lg">⚔ {c.label ?? 'War'} · {d.name}</span>
+                                <span className="whitespace-nowrap rounded-full bg-slate-950/90 px-2 py-0.5 text-xs font-semibold text-white">
+                                    <span className="text-red-300">{c.attacker_name} 🪖{c.attacker_troops}</span>
+                                    <span className="mx-1 text-slate-500">vs</span>
+                                    <span className="text-sky-300">🪖{c.defender_troops} {c.defender_name}</span>
+                                </span>
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
 
