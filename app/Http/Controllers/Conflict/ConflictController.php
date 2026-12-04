@@ -240,6 +240,11 @@ class ConflictController extends Controller
     /** @return array<string, mixed> */
     private function row(Conflict $c): array
     {
+        // After resolution the survivors go back to their reserves, so the live counters are 0.
+        // The summary keeps how many were left standing.
+        $resolved = $c->status === ConflictStatus::Resolved;
+        $summary = is_array($c->summary) ? $c->summary : [];
+
         return [
             'id' => $c->id,
             'attacker' => ['slug' => $c->attacker->slug, 'name' => $c->attacker->name],
@@ -247,6 +252,8 @@ class ConflictController extends Controller
             'district' => $c->district->name,
             'phase' => $c->phase(),
             'seconds_left' => $c->secondsLeft(),
+            'attacker_troops' => (int) ($resolved ? ($summary['attacker_troops_left'] ?? 0) : $c->attacker_troops),
+            'defender_troops' => (int) ($resolved ? ($summary['defender_troops_left'] ?? 0) : $c->defender_troops),
             'attacker_score' => $c->attacker_score,
             'defender_score' => $c->defender_score,
             'winner_name' => $c->winner?->name,

@@ -46,6 +46,11 @@ function ArmyCard({ conflict, me, army }: { conflict: ConflictDetail; me: Confli
         );
     }
 
+    function recall() {
+        if (!confirm('Call back all your troops that are still on the road?')) return;
+        router.post(`/conflicts/${conflict.id}/recall`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    }
+
     function recruit(e: FormEvent) {
         e.preventDefault();
         router.post(
@@ -71,14 +76,15 @@ function ArmyCard({ conflict, me, army }: { conflict: ConflictDetail; me: Confli
                 {formatLeft(army.travel_seconds)} to arrive. Survivors come home when the conflict ends.
             </p>
 
-            {army.marching.length > 0 && (
-                <ul className="mt-3 space-y-1 text-sm">
-                    {army.marching.map((m, i) => (
-                        <li key={i} className={m.side === mySide ? 'text-amber-300' : 'text-slate-400'}>
-                            🪖 {m.troops} {m.side === 'attacker' ? conflict.attacker.name : conflict.defender.name} troops arrive in {formatLeft(m.seconds_left)}
-                        </li>
-                    ))}
-                </ul>
+            {army.can_send && army.marching.some((m) => m.side === mySide) && (
+                <button
+                    type="button"
+                    onClick={recall}
+                    disabled={busy}
+                    className="mt-3 rounded-md border border-amber-400/50 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-400/10 disabled:opacity-40"
+                >
+                    ↩ Recall marching troops
+                </button>
             )}
 
             {army.can_send && (
@@ -285,9 +291,11 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
         return () => clearInterval(id);
     }, [done, conflict.phase]);
 
-    const a = conflict.attacker.score;
-    const d = conflict.defender.score;
-    const pct = a + d === 0 ? 50 : Math.round((a / (a + d)) * 100);
+    // Troops decide the war: the bar and the big numbers are troops. After the war, show how many were left standing.
+    const s = conflict.summary;
+    const aTroops = done && s ? s.attacker_troops_left : conflict.attacker.troops;
+    const dTroops = done && s ? s.defender_troops_left : conflict.defender.troops;
+    const pct = aTroops + dTroops === 0 ? 50 : Math.round((aTroops / (aTroops + dTroops)) * 100);
 
     function fight() {
         router.post(`/conflicts/${conflict.id}/fight`, {}, {
@@ -322,23 +330,27 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
                     </p>
 
                     <div className="mt-4">
-                        <div className="flex justify-between text-sm font-semibold">
-                            <span className="text-red-300">
-                                {conflict.attacker.name}: {a}
-                            </span>
-                            <span className="text-sky-300">
-                                {conflict.defender.name}: {d}
-                            </span>
+                        <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">
+                            {done ? 'Troops left standing' : 'Troops on the ground'}
+                        </p>
+                        <div className="flex items-end justify-between">
+                            <div>
+                                <p className="text-sm font-semibold text-red-300">{conflict.attacker.name}</p>
+                                <p className="font-mono text-3xl font-bold">🪖 {aTroops}</p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-sm font-semibold text-sky-300">{conflict.defender.name}</p>
+                                <p className="font-mono text-3xl font-bold">{dTroops} 🪖</p>
+                            </div>
                         </div>
-                        <div className="mt-1 flex h-3 overflow-hidden rounded-full bg-sky-500/70">
+                        <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-sky-500/70">
                             <div className="bg-red-500 transition-all" style={{ width: `${pct}%` }} />
                         </div>
-                        {!done && (
-                            <p className="mt-2 flex justify-between text-xs text-slate-400">
-                                <span>🪖 {conflict.attacker.troops} on the ground</span>
-                                <span>🪖 {conflict.defender.troops} on the ground</span>
-                            </p>
-                        )}
+                        <p className="mt-2 flex justify-between text-xs text-slate-500">
+                            <span>⚔ {conflict.attacker.score} fight pts</span>
+                            <span>fight points only break ties</span>
+                            <span>{conflict.defender.score} fight pts ⚔</span>
+                        </p>
                     </div>
                 </div>
                 <BattleArena conflict={conflict} feed={feed} active={conflict.phase === 'active'} mySide={me.side} punch={punch} />

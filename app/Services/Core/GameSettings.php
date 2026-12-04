@@ -22,7 +22,7 @@ class GameSettings
             'conflict.prep_minutes' => ['label' => 'Preparation time (minutes)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 1440],
             'conflict.active_minutes' => ['label' => 'Fighting time (minutes)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 1440],
             'conflict.cooldown_minutes' => ['label' => 'Declaration cooldown (minutes)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 10080],
-            'conflict.shield_minutes' => ['label' => 'Winner shield (minutes)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 10080],
+            'conflict.shield_minutes' => ['label' => 'Loser shield (minutes)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 10080],
             'conflict.min_members' => ['label' => 'Min active members to declare', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 100],
             'conflict.declaration_cost' => ['label' => 'Declaration cost', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 100_000_000, 'hint' => 'minor units (100 = 1.00 ASD)'],
             'conflict.action_energy_cost' => ['label' => 'Energy per war action', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 100],
@@ -38,7 +38,9 @@ class GameSettings
             // District income
             'district_income.base' => ['label' => 'Base hourly income', 'group' => 'District income', 'type' => 'int', 'min' => 0, 'max' => 100_000_000, 'hint' => 'minor units per hour'],
             'district_income.per_point' => ['label' => 'Income per influence point', 'group' => 'District income', 'type' => 'int', 'min' => 0, 'max' => 1_000_000, 'hint' => 'minor units'],
-
+            'district_income.influence_cap' => ['label' => 'Influence cap per district', 'group' => 'District income', 'type' => 'int', 'min' => 50, 'max' => 100000],
+            'district_income.decay' => ['label' => 'Influence decay per hour', 'group' => 'District income', 'type' => 'int', 'min' => 0, 'max' => 1000, 'hint' => '0 = no decay'],
+            
             // Economy and costs
             'economy.starting_cash' => ['label' => 'Starting cash', 'group' => 'Economy', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units, new characters only'],
             'factions.founding_cost' => ['label' => 'Faction founding cost', 'group' => 'Economy', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units'],

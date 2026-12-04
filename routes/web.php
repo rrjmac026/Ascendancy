@@ -187,6 +187,7 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/army/recruit', [ArmyController::class, 'recruit'])->middleware('throttle:20,1')->name('army.recruit');
         Route::post('/conflicts/{conflict}/troops', [ArmyController::class, 'send'])->middleware('throttle:30,1')->name('conflicts.troops');
+        Route::post('/conflicts/{conflict}/recall', [ArmyController::class, 'recall'])->middleware('throttle:30,1')->name('conflicts.recall');
         Route::get('/crime', [CrimeController::class, 'index'])->name('crime.index');
         Route::post('/crime/attempt', [CrimeController::class, 'attempt'])->middleware('throttle:30,1')->name('crime.attempt');
         Route::post('/crime/bail', [CrimeController::class, 'bail'])->middleware('throttle:10,1')->name('crime.bail');

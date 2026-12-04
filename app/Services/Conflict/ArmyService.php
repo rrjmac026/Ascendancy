@@ -152,6 +152,55 @@ class ArmyService
         });
     }
 
+    /** Call back every troop of my faction that is still on the road. They return to the reserve. */
+    public function recall(Character $actor, Conflict $conflict): int
+    {
+        return DB::transaction(function () use ($actor, $conflict) {
+            $c = Conflict::whereKey($conflict->id)->lockForUpdate()->firstOrFail();
+
+            if ($c->status === ConflictStatus::Resolved || now()->greaterThanOrEqualTo($c->ends_at)) {
+                throw new GameRuleException('This conflict is over.');
+            }
+
+            $mine = FactionMembership::where('character_id', $actor->id)
+                ->where('status', FactionMembership::ACTIVE)
+                ->first();
+            if ($mine === null || ! in_array($mine->faction_id, [$c->attacker_faction_id, $c->defender_faction_id], true)) {
+                throw new GameRuleException('Your faction is not part of this conflict.');
+            }
+
+            $this->memberships->requirePermission($actor, $mine->faction_id, FactionRank::APPROVE_MEMBERS);
+
+            $moves = TroopMovement::where('conflict_id', $c->id)
+                ->where('faction_id', $mine->faction_id)
+                ->whereNull('arrived_at')
+                ->where('arrives_at', '>', now())
+                ->lockForUpdate()
+                ->get();
+
+            $total = (int) $moves->sum('troops');
+            if ($total < 1) {
+                throw new GameRuleException('You have no troops on the road to recall.');
+            }
+
+            TroopMovement::whereIn('id', $moves->pluck('id'))->delete();
+
+            $side = $mine->faction_id === $c->attacker_faction_id ? 'attacker' : 'defender';
+            $c->decrement($side.'_troops_sent', $total);
+
+            FactionReserve::firstOrCreate(['faction_id' => $mine->faction_id], ['troops' => 0]);
+            FactionReserve::where('faction_id', $mine->faction_id)->increment('troops', $total);
+
+            $this->outbox->record('conflict.troops_recalled', [
+                'conflict_id' => $c->id,
+                'faction_id' => $mine->faction_id,
+                'troops' => $total,
+            ], 'conflict', $c->id);
+
+            return $total;
+        });
+    }
+
     /**
      * What the conflict page needs for the army card.
      *

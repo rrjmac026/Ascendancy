@@ -6,6 +6,8 @@ use App\Enums\Organizations\FactionType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Organizations\StoreFactionRequest;
 use App\Http\Requests\Organizations\TreasuryRequest;
+use App\Models\Economy\FinancialTransaction;
+use App\Models\Life\Character;
 use App\Models\Organizations\Faction;
 use App\Models\Organizations\FactionMembership;
 use App\Models\Organizations\FactionRank;
@@ -36,19 +38,7 @@ class FactionController extends Controller
 
         return Inertia::render('factions/index', [
             'scope' => $all ? 'all' : 'mine',
-            'factions' => ! $all ? [] : Faction::query()
-                ->withCount('activeMembers')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (Faction $f) => [
-                    'slug' => $f->slug,
-                    'name' => $f->name,
-                    'type' => $f->type->value,
-                    'type_label' => $f->type->label(),
-                    'description' => $f->description,
-                    'members' => $f->active_members_count,
-                ])
-                ->values(),
+            'factions' => $all ? $this->ranking() : [],
             'mine' => $mine ? [
                 'faction_slug' => $mine->faction->slug,
                 'faction_name' => $mine->faction->name,
@@ -88,7 +78,7 @@ class FactionController extends Controller
         return redirect()->route('factions.show', $faction)->with('status', "{$faction->name} founded.");
     }
 
-   public function show(Request $request, Faction $faction, DistrictIncomeService $income, ArmyService $army): Response
+    public function show(Request $request, Faction $faction, DistrictIncomeService $income, ArmyService $army): Response
     {
         $character = $request->user()->character;
         $faction->load('founder:id,name');
@@ -130,7 +120,7 @@ class FactionController extends Controller
                 ->values()
             : [];
         $war = $this->warStats($faction);
-        
+
         return Inertia::render('factions/show', [
             'faction' => [
                 'slug' => $faction->slug,
@@ -147,8 +137,9 @@ class FactionController extends Controller
             // Members only: rivals must not be able to scout your army.
             'reserve' => $isActive ? $army->reserve($faction->id) : null,
             'applications' => $applications,
-            // Only members see the treasury.
+            // Only members see the treasury and its log.
             'treasury' => $isActive ? ['balance' => (int) $faction->treasury()->value('balance')] : null,
+            'treasury_log' => $isActive ? $this->treasuryLog($faction) : [],
             'me' => [
                 'status' => $inThis ? $own->status : null,
                 'rank' => $own?->rank?->name,
@@ -211,7 +202,97 @@ class FactionController extends Controller
 
         return back()->with('status', 'Withdrawn from the treasury.');
     }
-        /** @return array{record: array<string, mixed>, recent: \Illuminate\Support\Collection} */
+
+    /**
+     * Public leaderboard: wins first, then win rate, then total influence, then members, then name.
+     * Win rate matches the faction page (wins / all resolved wars, stalemates included).
+     *
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function ranking(): \Illuminate\Support\Collection
+    {
+        $wars = [];
+        foreach (Conflict::where('status', ConflictStatus::Resolved->value)
+            ->get(['attacker_faction_id', 'defender_faction_id', 'winner_faction_id']) as $c) {
+            foreach ([$c->attacker_faction_id, $c->defender_faction_id] as $fid) {
+                $wars[$fid]['total'] = ($wars[$fid]['total'] ?? 0) + 1;
+                if ($c->winner_faction_id === $fid) {
+                    $wars[$fid]['wins'] = ($wars[$fid]['wins'] ?? 0) + 1;
+                }
+            }
+        }
+
+        $influence = DistrictInfluence::query()
+            ->where('points', '>', 0)
+            ->selectRaw('faction_id, SUM(points) as total')
+            ->groupBy('faction_id')
+            ->pluck('total', 'faction_id');
+
+        return Faction::query()
+            ->withCount('activeMembers')
+            ->get()
+            ->map(function (Faction $f) use ($wars, $influence) {
+                $total = $wars[$f->id]['total'] ?? 0;
+                $wins = $wars[$f->id]['wins'] ?? 0;
+
+                return [
+                    'slug' => $f->slug,
+                    'name' => $f->name,
+                    'type' => $f->type->value,
+                    'type_label' => $f->type->label(),
+                    'description' => $f->description,
+                    'members' => $f->active_members_count,
+                    'wins' => $wins,
+                    'wars' => $total,
+                    'win_rate' => $total > 0 ? (int) round($wins / $total * 100) : null,
+                    'influence' => (int) ($influence[$f->id] ?? 0),
+                ];
+            })
+            ->sort(fn (array $a, array $b) => [$b['wins'], $b['win_rate'] ?? -1, $b['influence'], $b['members'], $a['name']]
+                <=> [$a['wins'], $a['win_rate'] ?? -1, $a['influence'], $a['members'], $b['name']])
+            ->values()
+            ->map(fn (array $row, int $i) => ['rank' => $i + 1] + $row);
+    }
+
+    /**
+     * Latest 50 money movements in or out of the faction treasury: deposits, withdrawals,
+     * district income, war declarations, troop recruitment, property purchases.
+     *
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function treasuryLog(Faction $faction): \Illuminate\Support\Collection
+    {
+        $walletId = $faction->treasury()->value('id');
+        if ($walletId === null) {
+            return collect();
+        }
+
+        $rows = FinancialTransaction::query()
+            ->where(fn ($q) => $q->where('from_wallet_id', $walletId)->orWhere('to_wallet_id', $walletId))
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
+
+        $names = Character::whereIn('id', $rows->pluck('actor_character_id')->filter()->unique()->all())
+            ->pluck('name', 'id');
+
+        return $rows->map(function (FinancialTransaction $t) use ($walletId, $names) {
+            $incoming = $t->to_wallet_id === $walletId;
+
+            return [
+                'id' => $t->id,
+                'type' => $t->type->value,
+                'direction' => $incoming ? 'in' : 'out',
+                'amount' => $t->amount,
+                'balance_after' => $incoming ? $t->to_balance_after : $t->from_balance_after,
+                'actor_name' => $t->actor_character_id ? ($names[$t->actor_character_id] ?? null) : null,
+                'reason' => $t->reason,
+                'created_at' => $t->created_at?->toIso8601String(),
+            ];
+        })->values();
+    }
+
+    /** @return array{record: array<string, mixed>, recent: \Illuminate\Support\Collection} */
     private function warStats(Faction $faction): array
     {
         $wars = Conflict::with(['attacker:id,name', 'defender:id,name', 'district:id,name'])

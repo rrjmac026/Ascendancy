@@ -4,11 +4,23 @@ import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import type { FactionApplication, FactionDetail, FactionDistrictHeld, FactionMe, FactionMember, FactionRecentWar, FactionRecord } from '@/types/game';
 
+type TreasuryEntry = {
+    id: number;
+    type: string;
+    direction: 'in' | 'out';
+    amount: number; // minor units
+    balance_after: number | null;
+    actor_name: string | null;
+    reason: string | null;
+    created_at: string | null;
+};
+
 type Props = {
     faction: FactionDetail;
     members: FactionMember[];
     applications: FactionApplication[];
     treasury: { balance: number } | null;
+    treasury_log: TreasuryEntry[];
     me: FactionMe;
     in_other_faction: boolean;
     record: FactionRecord;
@@ -24,6 +36,16 @@ const ASSIGNABLE_RANKS = [
     { level: 50, name: 'Officer' },
     { level: 10, name: 'Member' },
 ];
+
+/** Treasury log: label and icon per transaction type. */
+const LOG_TYPE: Record<string, { icon: string; label: string }> = {
+    treasury_deposit: { icon: '📥', label: 'Deposit' },
+    treasury_withdrawal: { icon: '📤', label: 'Withdrawal' },
+    district_income: { icon: '🏴', label: 'District income' },
+    conflict_declaration: { icon: '⚔', label: 'War declaration' },
+    troop_recruitment: { icon: '🪖', label: 'Troop recruitment' },
+    property_purchase: { icon: '🏗️', label: 'Property purchase' },
+};
 
 /** Same faction name = same color as on the town map and the conflicts page. */
 const hueOf = (s: string) => {
@@ -108,9 +130,55 @@ function Stat({ icon, value, label }: { icon: string; value: string | number; la
     );
 }
 
+function TreasuryLog({ log }: { log: TreasuryEntry[] }) {
+    const when = (iso: string | null) =>
+        iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+    return (
+        <div className={card}>
+            <h2 className="text-lg font-semibold">📒 Treasury log</h2>
+            <p className="mt-1 text-xs text-slate-500">Every deposit, withdrawal and expense. Latest 50. Only members can see this.</p>
+
+            {log.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-500">No treasury activity yet.</p>
+            ) : (
+                <ul className="mt-3 divide-y divide-white/5">
+                    {log.map((e) => {
+                        const meta = LOG_TYPE[e.type] ?? { icon: '💱', label: e.type.replace(/_/g, ' ') };
+                        const incoming = e.direction === 'in';
+
+                        return (
+                            <li key={e.id} className="flex items-center gap-3 py-2.5 text-sm">
+                                <span className="grid size-9 flex-none place-items-center rounded-full bg-slate-800 text-base">{meta.icon}</span>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate font-medium">
+                                        {meta.label}
+                                        {e.actor_name && <span className="ml-2 text-xs font-normal text-slate-400">by {e.actor_name}</span>}
+                                    </p>
+                                    <p className="truncate text-xs text-slate-500">
+                                        {when(e.created_at)}
+                                        {e.reason ? ` · ${e.reason}` : ''}
+                                    </p>
+                                </div>
+                                <div className="text-right">
+                                    <p className={`font-mono font-bold ${incoming ? 'text-emerald-300' : 'text-red-300'}`}>
+                                        {incoming ? '+' : '−'}
+                                        {formatMoney(e.amount)}
+                                    </p>
+                                    {e.balance_after !== null && <p className="font-mono text-[11px] text-slate-500">bal {formatMoney(e.balance_after)}</p>}
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </div>
+    );
+}
+
 type Tab = 'overview' | 'members' | 'treasury';
 
-export default function FactionShow({ faction, members, applications, treasury, me, in_other_faction, record, recent_wars, districts_held, reserve }: Props) {
+export default function FactionShow({ faction, members, applications, treasury, treasury_log, me, in_other_faction, record, recent_wars, districts_held, reserve }: Props) {
     const [tab, setTab] = useState<Tab>('overview');
 
     const isMember = me.status === 'active';
@@ -234,7 +302,7 @@ export default function FactionShow({ faction, members, applications, treasury, 
                 </div>
 
                 {/* OVERVIEW */}
-                                {tab === 'overview' && (
+                {tab === 'overview' && (
                     <div className="space-y-4">
                         {/* war record */}
                         <div className={card}>
@@ -491,15 +559,19 @@ export default function FactionShow({ faction, members, applications, treasury, 
 
                 {/* TREASURY */}
                 {tab === 'treasury' && treasury && (
-                    <div className={card}>
-                        <p className="text-xs uppercase tracking-[0.15em] text-slate-400">Faction treasury</p>
-                        <p className="mt-1 font-mono text-4xl font-bold text-amber-400">{formatMoney(treasury.balance)}</p>
-                        <p className="mt-1 text-xs text-slate-500">Pays for war declarations and troops. District income lands here.</p>
+                    <div className="space-y-4">
+                        <div className={card}>
+                            <p className="text-xs uppercase tracking-[0.15em] text-slate-400">Faction treasury</p>
+                            <p className="mt-1 font-mono text-4xl font-bold text-amber-400">{formatMoney(treasury.balance)}</p>
+                            <p className="mt-1 text-xs text-slate-500">Pays for war declarations and troops. District income lands here.</p>
 
-                        <div className="mt-5 space-y-3 border-t border-white/10 pt-5">
-                            <MoneyForm label="Deposit" action={`/factions/${faction.slug}/deposit`} />
-                            {me.can_withdraw && <MoneyForm label="Withdraw" action={`/factions/${faction.slug}/withdraw`} />}
+                            <div className="mt-5 space-y-3 border-t border-white/10 pt-5">
+                                <MoneyForm label="Deposit" action={`/factions/${faction.slug}/deposit`} />
+                                {me.can_withdraw && <MoneyForm label="Withdraw" action={`/factions/${faction.slug}/withdraw`} />}
+                            </div>
                         </div>
+
+                        <TreasuryLog log={treasury_log} />
                     </div>
                 )}
             </div>

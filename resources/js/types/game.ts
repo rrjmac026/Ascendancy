@@ -169,12 +169,17 @@ export type ActiveConflict = {
 
 /** Factions (Phase 4). Money is in minor units. */
 export type FactionSummary = {
+    rank: number; // leaderboard position in the public view
     slug: string;
     name: string;
     type: string;
     type_label: string;
     description: string | null;
     members: number;
+    wins: number;
+    wars: number; // resolved wars fought
+    win_rate: number | null; // percent, null = no resolved wars yet
+    influence: number; // total district influence points
 };
 
 export type FactionMine = {
@@ -293,7 +298,9 @@ export type ConflictRow = {
     district: string;
     phase: 'preparation' | 'active' | 'ending' | 'resolved';
     seconds_left: number;
-    attacker_score: number;
+    attacker_troops: number; // live on the ground; troops left standing once resolved
+    defender_troops: number;
+    attacker_score: number; // fight points, tie-breaker only
     defender_score: number;
     winner_name: string | null;
 };

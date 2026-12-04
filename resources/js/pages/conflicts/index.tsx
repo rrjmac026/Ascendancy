@@ -58,8 +58,9 @@ function Stat({ icon, value, label }: { icon: string; value: string | number; la
 }
 
 function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
-    const total = c.attacker_score + c.defender_score;
-    const pct = total === 0 ? 50 : Math.round((c.attacker_score / total) * 100);
+    // Troops decide the war, so the bar and the big numbers are troops. Fight points are only the tie-breaker.
+    const total = c.attacker_troops + c.defender_troops;
+    const pct = total === 0 ? 50 : Math.round((c.attacker_troops / total) * 100);
     const done = c.phase === 'resolved';
     const live = c.phase === 'active';
 
@@ -86,7 +87,8 @@ function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
                             {done && c.winner_name === c.attacker.name && '🏆 '}
                             {c.attacker.name}
                         </p>
-                        <p className="font-mono text-2xl font-bold">{c.attacker_score}</p>
+                        <p className="font-mono text-2xl font-bold">🪖 {c.attacker_troops}</p>
+                        <p className="text-[11px] text-slate-500">⚔ {c.attacker_score} pts</p>
                     </div>
                     <span className="grid size-10 place-items-center rounded-full border border-white/15 bg-slate-950 text-xs font-black text-slate-400">VS</span>
                     <div className="min-w-0">
@@ -94,16 +96,20 @@ function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
                             {c.defender.name}
                             {done && c.winner_name === c.defender.name && ' 🏆'}
                         </p>
-                        <p className="font-mono text-2xl font-bold">{c.defender_score}</p>
+                        <p className="font-mono text-2xl font-bold">🪖 {c.defender_troops}</p>
+                        <p className="text-[11px] text-slate-500">⚔ {c.defender_score} pts</p>
                     </div>
                 </div>
 
                 <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-sky-500/70">
                     <div className="bg-red-500 transition-all" style={{ width: `${pct}%` }} />
                 </div>
+                <p className="mt-1.5 text-center text-[11px] text-slate-500">
+                    {done ? 'Troops left standing' : 'Troops on the ground'} · fight points only break ties
+                </p>
 
                 {done && (
-                    <p className="mt-3 text-center text-xs text-slate-400">
+                    <p className="mt-2 text-center text-xs text-slate-400">
                         {c.winner_name ? `${c.winner_name} took ${c.district}` : 'Stalemate: nobody fought.'}
                     </p>
                 )}

@@ -58,7 +58,7 @@ return [
         'declaration_cost' => 100_000,   // minor units (1,000.00 ASD), burned from the faction treasury
         'prep_minutes' => 1,             // time before fighting starts
         'active_minutes' => 5,          // length of the fighting phase
-        'cooldown_minutes' => 0,        // between declarations by the same faction
+        'cooldown_minutes' => 60,         // between declarations by the same faction
         'min_members' => 1,              // active members needed to declare (raise for live play)
         'action_energy_cost' => 10,      // energy per war action
         'influence_gain' => 100,         // district influence the winner gains
@@ -73,15 +73,17 @@ return [
         'troop_travel_seconds' => 60,    // time for troops to reach the district
         'troop_weight' => 3,             // each surviving troop adds this much to the final tally
         'fight_kill_divisor' => 5,       // each war action kills (points / this) enemy troops        
-        'shield_minutes' => 0,          // after a war ends, the winner can't be attacked for this long/ Testing phase
+        'shield_minutes' => 60,           // after a war ends, the winner can't be attacked for this long/ Testing phase
         'troop_casualty_rate' => 0.06,   // share of a side's troops killed per battle tick (randomised 70-130%)
         'tick_seconds' => 10,            // one battle round every 10 seconds, so dots keep dying
         'max_catchup_ticks' => 120,
     ],
 
     'district_income' => [
-        'base' => 10_000,    // minor units per hour (100.00 ASD) for leading a district
-        'per_point' => 100,  // plus this much per influence point (100 influence = +100.00 ASD)
+        'base' => 10_000,
+        'per_point' => 100,
+        'influence_cap' => 500,  // max influence one faction can hold in one district
+        'decay' => 5,            // influence lost per hour in every district not at war
     ],
 
     'crime' => [

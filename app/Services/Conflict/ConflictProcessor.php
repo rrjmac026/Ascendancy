@@ -133,7 +133,9 @@ class ConflictProcessor
         $attackerOut = $this->sideOut($c, $c->attacker_faction_id, $c->attacker_troops, $c->attacker_troops_sent);
         $defenderOut = $this->sideOut($c, $c->defender_faction_id, $c->defender_troops, $c->defender_troops_sent);
 
-        return ($attackerOut && $c->defender_troops > 0) || ($defenderOut && $c->attacker_troops > 0);
+        return ($attackerOut && $c->defender_troops > 0)
+            || ($defenderOut && $c->attacker_troops > 0)
+            || ($attackerOut && $defenderOut);
     }
 
     private function sideOut(Conflict $c, int $factionId, int $onGround, int $sent): bool
@@ -274,7 +276,8 @@ class ConflictProcessor
             $row = DistrictInfluence::create(['district_id' => $districtId, 'faction_id' => $factionId, 'points' => 0]);
         }
 
-        $row->points = max(0, $row->points + $delta);
+        $cap = (int) $this->settings->get('district_income.influence_cap', 500);
+        $row->points = min($cap, max(0, $row->points + $delta));
         $row->save();
     }
 }

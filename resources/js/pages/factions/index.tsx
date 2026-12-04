@@ -1,5 +1,4 @@
 import { Link } from '@inertiajs/react';
-import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import type { FactionMine, FactionSummary } from '@/types/game';
 import ScopedLayout from '@/layouts/scoped-layout';
@@ -11,12 +10,30 @@ type Props = {
     founding_cost: number;
 };
 
+const MEDAL: Record<number, string> = {
+    1: 'border-amber-300 bg-amber-400 text-slate-950',
+    2: 'border-slate-300 bg-slate-300 text-slate-950',
+    3: 'border-orange-400 bg-orange-500 text-slate-950',
+};
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+    return (
+        <div className="rounded-lg bg-slate-950/60 px-3 py-2 text-center">
+            <p className="text-[11px] uppercase tracking-wide text-slate-500">{label}</p>
+            <p className="font-mono text-base font-bold text-amber-400">{value}</p>
+        </div>
+    );
+}
+
 export default function FactionsIndex({ scope, factions, mine, founding_cost }: Props) {
     return (
         <ScopedLayout scope={scope} title="Factions">
             <div className="mx-auto max-w-3xl space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 className="text-xl font-semibold">{scope === 'all' ? 'All factions' : 'My faction'}</h1>
+                    <div>
+                        <h1 className="text-xl font-semibold">{scope === 'all' ? 'Faction ranking' : 'My faction'}</h1>
+                        {scope === 'all' && <p className="text-xs text-slate-500">Ranked by wins, then win rate, influence and members.</p>}
+                    </div>
                     {!mine && (
                         <Link
                             href="/factions/create"
@@ -57,15 +74,31 @@ export default function FactionsIndex({ scope, factions, mine, founding_cost }: 
                                 <li key={f.slug}>
                                     <Link
                                         href={`/factions/${f.slug}`}
-                                        className="block rounded-xl border border-slate-800 bg-slate-900 p-4 hover:border-amber-400"
+                                        className="flex items-center gap-4 rounded-xl border border-slate-800 bg-slate-900 p-4 hover:border-amber-400"
                                     >
-                                        <div className="flex items-center justify-between gap-3">
-                                            <span className="font-semibold">{f.name}</span>
-                                            <span className="text-xs text-slate-400">
-                                                {f.type_label} · {f.members} {f.members === 1 ? 'member' : 'members'}
-                                            </span>
+                                        <span
+                                            className={`grid size-12 shrink-0 place-items-center rounded-full border-2 text-lg font-bold ${
+                                                MEDAL[f.rank] ?? 'border-slate-700 bg-slate-800 text-slate-300'
+                                            }`}
+                                            aria-label={`Rank ${f.rank}`}
+                                        >
+                                            #{f.rank}
+                                        </span>
+
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                                                <span className="truncate font-semibold">{f.name}</span>
+                                                <span className="text-xs text-slate-400">{f.type_label}</span>
+                                            </div>
+                                            {f.description && <p className="mt-0.5 truncate text-sm text-slate-400">{f.description}</p>}
+
+                                            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                                <Stat label="Wins" value={f.wins} />
+                                                <Stat label="Win rate" value={f.win_rate === null ? '—' : `${f.win_rate}%`} />
+                                                <Stat label="Influence" value={f.influence} />
+                                                <Stat label="Members" value={f.members} />
+                                            </div>
                                         </div>
-                                        {f.description && <p className="mt-1 text-sm text-slate-400">{f.description}</p>}
                                     </Link>
                                 </li>
                             ))}

@@ -9,6 +9,7 @@ use App\Services\Core\OutboxService;
 use App\Services\Economy\TransferService;
 use Throwable;
 use App\Services\Core\GameSettings;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Pays the faction that leads a district. One payout per district per hour:
@@ -85,6 +86,23 @@ class DistrictIncomeService
             } catch (Throwable $e) {
                 // One bad district must not stop the others.
                 report($e);
+            }
+        }
+
+        // Slow decay, once per hour, after payouts. Districts at war are frozen.
+        if (Cache::add("district-decay:{$slot}", true, 7200)) {
+            $decay = (int) $this->settings->get('district_income.decay', 5);
+
+            if ($decay > 0) {
+                foreach ($byDistrict as $districtId => $rows) {
+                    if (in_array($districtId, $atWar, true)) {
+                        continue;
+                    }
+                    foreach ($rows as $row) {
+                        $row->points = max(0, $row->points - $decay);
+                        $row->save();
+                    }
+                }
             }
         }
 

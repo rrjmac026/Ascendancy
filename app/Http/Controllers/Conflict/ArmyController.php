@@ -33,4 +33,11 @@ class ArmyController extends Controller
 
         return back()->with('status', "{$data['troops']} troops are marching to {$conflict->district->name}.");
     }
+
+    public function recall(Request $request, Conflict $conflict, ArmyService $army): RedirectResponse
+    {
+        $total = $army->recall($request->user()->character, $conflict);
+
+        return back()->with('status', "{$total} troops turned back and are home in your reserve.");
+    }
 }
