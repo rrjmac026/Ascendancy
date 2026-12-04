@@ -22,7 +22,7 @@ const SHORTCUTS = [
     { href: '/wallet', icon: '🏦', label: 'Wallet' },
     { href: '/shops', icon: '🛒', label: 'Shops' },
     { href: '/market', icon: '🏪', label: 'Market' },
-    { href: '/businesses', icon: '🏢', label: 'Businesses' },
+    { href: '/businesses?scope=all', icon: '🏢', label: 'Businesses' },
     { href: '/properties?scope=all', icon: '🏗️', label: 'Properties' },
     { href: '/conflicts?scope=all', icon: '⚔️', label: 'Conflicts' },
 ];

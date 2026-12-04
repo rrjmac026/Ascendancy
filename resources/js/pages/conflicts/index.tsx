@@ -1,11 +1,11 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
-import { router } from '@inertiajs/react';
-import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
+import ScopedLayout from '@/layouts/scoped-layout';
 import type { ConflictDistrict, ConflictFaction, ConflictRow } from '@/types/game';
 
 type Props = {
+    scope: 'mine' | 'all';
     open: ConflictRow[];
     recent: ConflictRow[];
     districts: ConflictDistrict[];
@@ -14,18 +14,32 @@ type Props = {
     can_declare: boolean;
     blocked_reason: string | null;
     declare_cost: number;
-    scope: 'mine' | 'all';
 };
 
-const card = 'rounded-xl border border-slate-800 bg-slate-900 p-5';
+const card = 'rounded-2xl border border-white/10 bg-slate-900/80 p-5';
 const field = 'mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-400';
 
-const PHASE: Record<ConflictRow['phase'], string> = {
+const PHASE_LABEL: Record<ConflictRow['phase'], string> = {
     preparation: 'Preparing',
     active: 'Fighting',
-    ending: 'Ending...',
+    ending: 'Ending',
     resolved: 'Finished',
 };
+
+const PHASE_STYLE: Record<ConflictRow['phase'], string> = {
+    preparation: 'bg-amber-400/15 text-amber-300 ring-amber-400/30',
+    active: 'bg-red-500/15 text-red-300 ring-red-500/40',
+    ending: 'bg-slate-500/15 text-slate-300 ring-slate-500/30',
+    resolved: 'bg-slate-700/30 text-slate-400 ring-slate-600/30',
+};
+
+/** Same faction name = same color as on the town map. */
+const hueOf = (s: string) => {
+    let h = 0;
+    for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return h;
+};
+const colorOf = (name: string) => `hsl(${hueOf(name)} 70% 55%)`;
 
 function formatLeft(total: number): string {
     const m = Math.floor(total / 60);
@@ -33,31 +47,113 @@ function formatLeft(total: number): string {
     return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-function ConflictCard({ c }: { c: ConflictRow }) {
+function Stat({ icon, value, label }: { icon: string; value: string | number; label: string }) {
+    return (
+        <div className="rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-3">
+            <p className="text-xl">{icon}</p>
+            <p className="mt-1 font-mono text-2xl font-bold text-amber-400">{value}</p>
+            <p className="text-xs text-slate-400">{label}</p>
+        </div>
+    );
+}
+
+function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
+    const total = c.attacker_score + c.defender_score;
+    const pct = total === 0 ? 50 : Math.round((c.attacker_score / total) * 100);
+    const done = c.phase === 'resolved';
+    const live = c.phase === 'active';
+
     return (
         <li>
-            <Link href={`/conflicts/${c.id}`} className="block rounded-xl border border-slate-800 bg-slate-900 p-4 hover:border-amber-400">
+            <Link
+                href={`/conflicts/${c.id}${scope === 'all' ? '?scope=all' : ''}`}
+                className={`group block rounded-2xl border bg-slate-900/80 p-4 transition hover:-translate-y-0.5 hover:border-amber-400 ${
+                    live ? 'border-red-500/50 shadow-[0_0_30px_-12px_#ef4444]' : 'border-white/10'
+                }`}
+            >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold">
-                        {c.attacker.name} <span className="text-slate-500">vs</span> {c.defender.name}
-                    </span>
-                    <span className="text-xs text-slate-400">
-                        {c.district} · {PHASE[c.phase]}
-                        {c.phase !== 'resolved' && c.seconds_left > 0 && ` · ${formatLeft(c.seconds_left)}`}
+                    <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300">📍 {c.district}</span>
+                    <span className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ${PHASE_STYLE[c.phase]}`}>
+                        {live && <span className="size-1.5 animate-pulse rounded-full bg-red-400" />}
+                        {PHASE_LABEL[c.phase]}
+                        {!done && c.seconds_left > 0 && <span className="font-mono">· {formatLeft(c.seconds_left)}</span>}
                     </span>
                 </div>
-                <p className="mt-1 font-mono text-sm text-amber-400">
-                    {c.attacker_score} – {c.defender_score}
-                </p>
-                {c.phase === 'resolved' && (
-                    <p className="mt-1 text-xs text-slate-400">{c.winner_name ? `Winner: ${c.winner_name}` : 'Stalemate: nobody fought.'}</p>
+
+                <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                    <div className="min-w-0 text-right">
+                        <p className={`truncate text-lg font-bold ${done && c.winner_name === c.attacker.name ? 'text-amber-300' : 'text-red-300'}`}>
+                            {done && c.winner_name === c.attacker.name && '🏆 '}
+                            {c.attacker.name}
+                        </p>
+                        <p className="font-mono text-2xl font-bold">{c.attacker_score}</p>
+                    </div>
+                    <span className="grid size-10 place-items-center rounded-full border border-white/15 bg-slate-950 text-xs font-black text-slate-400">VS</span>
+                    <div className="min-w-0">
+                        <p className={`truncate text-lg font-bold ${done && c.winner_name === c.defender.name ? 'text-amber-300' : 'text-sky-300'}`}>
+                            {c.defender.name}
+                            {done && c.winner_name === c.defender.name && ' 🏆'}
+                        </p>
+                        <p className="font-mono text-2xl font-bold">{c.defender_score}</p>
+                    </div>
+                </div>
+
+                <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-sky-500/70">
+                    <div className="bg-red-500 transition-all" style={{ width: `${pct}%` }} />
+                </div>
+
+                {done && (
+                    <p className="mt-3 text-center text-xs text-slate-400">
+                        {c.winner_name ? `${c.winner_name} took ${c.district}` : 'Stalemate: nobody fought.'}
+                    </p>
                 )}
             </Link>
         </li>
     );
 }
 
+function DistrictCard({ d }: { d: ConflictDistrict }) {
+    const top = d.leaders[0]?.points ?? 0;
 
+    return (
+        <li className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
+            <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">📍 {d.name}</p>
+                {d.pays && (
+                    <span className="rounded-full bg-amber-400/15 px-2.5 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-400/30">
+                        💰 {formatMoney(d.pays.amount)}/h
+                    </span>
+                )}
+            </div>
+
+            {d.leaders.length === 0 ? (
+                <p className="mt-3 text-xs text-slate-500">Nobody has any influence here. Up for grabs.</p>
+            ) : (
+                <ul className="mt-3 space-y-2">
+                    {d.leaders.map((l) => (
+                        <li key={l.faction_name}>
+                            <div className="flex items-center justify-between text-xs">
+                                <span className="flex items-center gap-2 font-medium">
+                                    <span className="size-2.5 rounded-full" style={{ backgroundColor: colorOf(l.faction_name) }} />
+                                    {l.faction_name}
+                                </span>
+                                <span className="font-mono text-slate-400">{l.points}</span>
+                            </div>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                                <div
+                                    className="h-full rounded-full"
+                                    style={{ width: `${top > 0 ? (l.points / top) * 100 : 0}%`, backgroundColor: colorOf(l.faction_name) }}
+                                />
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            {d.leaders.length > 1 && !d.pays && <p className="mt-3 text-xs text-slate-500">⚖ Tied at the top, so it pays nobody.</p>}
+        </li>
+    );
+}
 
 function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[]; districts: ConflictDistrict[]; cost: number }) {
     // One key per page visit, so a double-click can never declare twice.
@@ -80,7 +176,7 @@ function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[];
     if (targets.length === 0) return <p className="text-sm text-slate-400">There are no other factions to fight yet.</p>;
 
     return (
-        <form onSubmit={submit} className="space-y-3">
+        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div>
                 <label htmlFor="target" className="block text-sm font-medium">
                     Target faction
@@ -110,85 +206,113 @@ function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[];
                 disabled={busy}
                 className="rounded-md bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-400 disabled:opacity-50"
             >
-                {busy ? 'Declaring...' : `Declare war (${formatMoney(cost)})`}
+                {busy ? 'Declaring...' : `⚔ Declare (${formatMoney(cost)})`}
             </button>
         </form>
     );
 }
 
+type Tab = 'open' | 'districts' | 'history';
+
 export default function ConflictsIndex({ scope, open, recent, districts, targets, my_faction, can_declare, blocked_reason, declare_cost }: Props) {
+    const [tab, setTab] = useState<Tab>('open');
+
+    const held = districts.filter((d) => d.leaders.length > 0).length;
+    const payout = districts.reduce((sum, d) => sum + (d.pays?.amount ?? 0), 0);
+
+    const tabs: { id: Tab; label: string; count?: number }[] = [
+        { id: 'open', label: '⚔ Open wars', count: open.length },
+        { id: 'districts', label: '🗺 Districts' },
+        { id: 'history', label: '📜 History', count: recent.length },
+    ];
+
     return (
-        <GameLayout title="Conflicts">
-            <div className="mx-auto max-w-3xl space-y-4">
-                <h1 className="text-xl font-semibold">{scope === 'all' ? 'The city is quiet. For now.' : 'Your faction is not at war.'}</h1>
+        <ScopedLayout
+            scope={scope}
+            title="Conflicts"
+            scene={{ place: 'conflicts', npc: { name: 'Cmdr. Reyes', icon: '🎖️' }, line: 'Every district has a price. See who is fighting for what.' }}
+        >
+            <div className="space-y-5">
+                <div>
+                    <h1 className="text-2xl font-bold">{scope === 'all' ? 'War Room' : 'My conflicts'}</h1>
+                    {my_faction && <p className="text-sm text-slate-400">Your faction: {my_faction.name}</p>}
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                    <Stat icon="⚔️" value={open.length} label="Wars right now" />
+                    <Stat icon="🏴" value={`${held}/${districts.length}`} label="Districts held" />
+                    <Stat icon="💰" value={formatMoney(payout)} label="Paid out per hour" />
+                </div>
 
                 {scope === 'mine' && (
                     <div className={card}>
                         <h2 className="text-lg font-semibold">Declare a conflict</h2>
-                        {my_faction && <p className="mt-1 text-xs text-slate-500">Your faction: {my_faction.name}</p>}
                         <div className="mt-3">
-                            {can_declare ? (
-                                <DeclareForm targets={targets} districts={districts} cost={declare_cost} />
-                            ) : (
-                                <p className="text-sm text-slate-400">{blocked_reason}</p>
-                            )}
+                            {can_declare ? <DeclareForm targets={targets} districts={districts} cost={declare_cost} /> : <p className="text-sm text-slate-400">{blocked_reason}</p>}
                         </div>
                         <p className="mt-3 text-xs text-slate-500">
-                            Declaring burns {formatMoney(declare_cost)} from the faction treasury. Only members who joined before the declaration
-                            can fight.
+                            Burns {formatMoney(declare_cost)} from the faction treasury. Only members who joined before the declaration can fight.
                         </p>
                     </div>
                 )}
 
-                <div>
-                    <h2 className="mb-2 text-lg font-semibold">Open conflicts</h2>
-                    {open.length === 0 ? (
-                        <p className="rounded-xl border border-slate-800 bg-slate-900 p-5 text-sm text-slate-400">The city is quiet. For now.</p>
+                {/* tabs */}
+                <div role="tablist" className="flex gap-1 rounded-full border border-white/10 bg-slate-950/70 p-1">
+                    {tabs.map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === t.id}
+                            onClick={() => setTab(t.id)}
+                            className={`flex flex-1 items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition ${
+                                tab === t.id ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'
+                            }`}
+                        >
+                            {t.label}
+                            {t.count !== undefined && t.count > 0 && (
+                                <span className={`rounded-full px-2 py-0.5 text-xs ${tab === t.id ? 'bg-slate-950/20' : 'bg-slate-800'}`}>{t.count}</span>
+                            )}
+                        </button>
+                    ))}
+                </div>
+
+                {tab === 'open' &&
+                    (open.length === 0 ? (
+                        <div className={`${card} text-center`}>
+                            <p className="text-3xl">🕊️</p>
+                            <p className="mt-2 text-sm text-slate-400">{scope === 'all' ? 'The city is quiet. For now.' : 'Your faction is not at war.'}</p>
+                        </div>
                     ) : (
                         <ul className="space-y-3">
                             {open.map((c) => (
-                                <ConflictCard key={c.id} c={c} />
+                                <ConflictCard key={c.id} c={c} scope={scope} />
                             ))}
                         </ul>
-                    )}
-                </div>
+                    ))}
 
-                <div className={card}>
-                    <h2 className="text-lg font-semibold">District influence</h2>
-                    <ul className="mt-3 divide-y divide-slate-800 text-sm">
+                {tab === 'districts' && (
+                    <ul className="grid gap-3 sm:grid-cols-2">
                         {districts.map((d) => (
-                            <li key={d.slug} className="py-2">
-                                <p className="font-medium">{d.name}</p>
-                                {d.leaders.length === 0 ? (
-                                    <p className="text-xs text-slate-500">Nobody has any influence here.</p>
-                                ) : (
-                                    <p className="text-xs text-slate-400">
-                                        {d.leaders.map((l) => `${l.faction_name} (${l.points})`).join(' · ')}
-                                    </p>
-                                )}
-                                {d.pays ? (
-                                    <p className="mt-0.5 text-xs text-amber-400">
-                                        💰 Pays {d.pays.faction_name} {formatMoney(d.pays.amount)}/hour
-                                    </p>
-                                ) : (
-                                    d.leaders.length > 0 && <p className="mt-0.5 text-xs text-slate-500">Tied at the top, so it pays nobody.</p>
-                                )}
-                            </li>
+                            <DistrictCard key={d.slug} d={d} />
                         ))}
                     </ul>
-                </div>
+                )}
 
-                {recent.length > 0 && (
-                    <div>
-                        <h2 className="mb-2 text-lg font-semibold">History</h2>
+                {tab === 'history' &&
+                    (recent.length === 0 ? (
+                        <div className={`${card} text-center`}>
+                            <p className="text-3xl">📜</p>
+                            <p className="mt-2 text-sm text-slate-400">No finished conflicts yet.</p>
+                        </div>
+                    ) : (
                         <ul className="space-y-3">
                             {recent.map((c) => (
-                                <ConflictCard key={c.id} c={c} />
+                                <ConflictCard key={c.id} c={c} scope={scope} />
                             ))}
                         </ul>
-                    </div>
-                )}
+                    ))}
             </div>
-        </GameLayout>
+        </ScopedLayout>
     );
 }

@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import type { FactionMine, FactionSummary } from '@/types/game';
+import ScopedLayout from '@/layouts/scoped-layout';
 
 type Props = {
     scope: 'mine' | 'all';
@@ -12,7 +13,7 @@ type Props = {
 
 export default function FactionsIndex({ scope, factions, mine, founding_cost }: Props) {
     return (
-        <GameLayout title="Factions">
+        <ScopedLayout scope={scope} title="Factions">
             <div className="mx-auto max-w-3xl space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h1 className="text-xl font-semibold">{scope === 'all' ? 'All factions' : 'My faction'}</h1>
@@ -71,6 +72,6 @@ export default function FactionsIndex({ scope, factions, mine, founding_cost }: 
                         </ul>
                     ))}
             </div>
-        </GameLayout>
+        </ScopedLayout>
     );
 }

@@ -1,7 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
-type Place = 'jobs' | 'activities' | 'shops' | 'wallet' | 'inventory';
+export type Place = 'jobs' | 'activities' | 'shops' | 'wallet' | 'inventory' | 'market' | 'businesses' | 'properties' | 'conflicts';
 
 const PLACES: Record<Place, { name: string; icon: string; sky: string; glow: string }> = {
     jobs: { name: 'Job Center', icon: '💼', sky: 'from-cyan-950 via-slate-900 to-slate-950', glow: '#42e0ff' },
@@ -9,8 +9,11 @@ const PLACES: Record<Place, { name: string; icon: string; sky: string; glow: str
     shops: { name: 'Meridian Market', icon: '🛒', sky: 'from-fuchsia-950 via-slate-900 to-slate-950', glow: '#ff4fa3' },
     inventory: { name: 'Your Backpack', icon: '🎒', sky: 'from-orange-950 via-slate-900 to-slate-950', glow: '#ff9f43' },
     wallet: { name: 'Meridian Bank', icon: '🏦', sky: 'from-amber-950 via-slate-900 to-slate-950', glow: '#ffd06a' },
+    market: { name: 'Riverside Market', icon: '🏪', sky: 'from-teal-950 via-slate-900 to-slate-950', glow: '#2dd4bf' },
+    businesses: { name: 'Business District', icon: '🏢', sky: 'from-blue-950 via-slate-900 to-slate-950', glow: '#60a5fa' },
+    properties: { name: 'Property Office', icon: '🏗️', sky: 'from-lime-950 via-slate-900 to-slate-950', glow: '#a3e635' },
+    conflicts: { name: 'War Room', icon: '⚔️', sky: 'from-red-950 via-slate-900 to-slate-950', glow: '#f87171' },
 };
-
 export type Npc = { name: string; icon?: string; /** portrait image, e.g. /images/npc/adaeze.png */ image?: string };
 
 function useTypewriter(text: string) {

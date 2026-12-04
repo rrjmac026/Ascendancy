@@ -226,6 +226,8 @@ export type BusinessSummary = {
     type_label: string;
     description: string | null;
     location_name?: string | null; // the building it operates from, if any
+    owner_name?: string | null;
+    is_mine?: boolean;
 };
 
 export type BusinessTypeOption = { value: string; label: string };

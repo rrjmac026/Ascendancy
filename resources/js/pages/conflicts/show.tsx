@@ -1,9 +1,9 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
-import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import type { ConflictArmy, ConflictContributor, ConflictDetail, ConflictFeedItem, ConflictMe } from '@/types/game';
 import BattleArena from '@/components/battle-arena';
+import ScopedLayout from '@/layouts/scoped-layout';
 
 type Props = {
     conflict: ConflictDetail;
@@ -262,6 +262,7 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
     const [busy, setBusy] = useState(false);
     const [punch, setPunch] = useState(0);
     const done = conflict.phase === 'resolved';
+    const scope = usePage().url.includes('scope=all') ? 'all' : 'mine';
 
     // Reset the clock whenever the server sends new numbers.
     useEffect(() => {
@@ -300,9 +301,13 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
     }
 
     return (
-        <GameLayout title="Conflict">
+        <ScopedLayout
+            scope={scope}
+            title="Conflict"
+            scene={{ place: 'conflicts', npc: { name: 'Cmdr. Reyes', icon: '🎖️' }, line: 'Troops decide the war. Hold the line.' }}
+        >
             <div className="mx-auto max-w-3xl space-y-4">
-                <Link href="/conflicts" className="text-sm text-slate-400 hover:text-amber-400">
+                <Link href={scope === 'all' ? '/conflicts?scope=all' : '/conflicts'} className="text-sm text-slate-400 hover:text-amber-400">
                     ← All conflicts
                 </Link>
 
@@ -401,6 +406,6 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
                     )}
                 </div>
             </div>
-        </GameLayout>
+        </ScopedLayout>
     );
 }

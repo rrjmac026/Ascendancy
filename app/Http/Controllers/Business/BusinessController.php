@@ -20,19 +20,28 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Models\Life\Character;
 
 class BusinessController extends Controller
 {
     public function index(Request $request, BusinessService $service): Response
     {
         $character = $request->user()->character;
+        $all = $request->query('scope') === 'all';
+
+        $businesses = Business::query()
+            ->with('location:id,name')
+            ->when(! $all, fn ($q) => $q->where('owner_character_id', $character->id))
+            ->orderBy('name')
+            ->get();
+
+        $owners = $all
+            ? Character::whereIn('id', $businesses->pluck('owner_character_id')->unique())->pluck('name', 'id')
+            : collect();
 
         return Inertia::render('businesses/index', [
-            'businesses' => Business::query()
-                ->with('location:id,name')
-                ->where('owner_character_id', $character->id)
-                ->orderBy('name')
-                ->get()
+            'scope' => $all ? 'all' : 'mine',
+            'businesses' => $businesses
                 ->map(fn (Business $b) => [
                     'slug' => $b->slug,
                     'name' => $b->name,
@@ -40,6 +49,8 @@ class BusinessController extends Controller
                     'type_label' => $b->type->label(),
                     'description' => $b->description,
                     'location_name' => $b->location?->name,
+                    'owner_name' => $owners[$b->owner_character_id] ?? null,
+                    'is_mine' => $b->owner_character_id === $character->id,
                 ])
                 ->values(),
             'can_found' => $service->ownedCount($character) < $service->maxPerCharacter(),

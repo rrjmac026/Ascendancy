@@ -13,7 +13,7 @@ export default function Shops({ shops }: Props) {
             title="Shops"
             place="shops"
             npc={{ name: 'Ms. Adaeze', icon: '👩‍💼' }}
-            line="Everyone starts somewhere. Pick a position and I'll set you up."
+            line="Take your time. Everything is priced fair."
         >
             <h1 className="text-2xl font-semibold">Shops</h1>
 

@@ -4,6 +4,8 @@ import GameLayout from '@/layouts/game-layout';
 import { formatMoney } from '@/lib/format';
 import { idempotencyHeaders, newIdempotencyKey } from '@/lib/idempotency';
 import type { Shop, ShopListing, Wallet } from '@/types/game';
+import PublicLayout from '@/layouts/public-layout';
+import SceneFrame from '@/components/scene-frame';
 
 type Props = {
     shop: Shop;
@@ -91,7 +93,12 @@ export default function ShopPage({ shop, wallet }: Props) {
     const listings = shop.items ?? [];
 
     return (
-        <GameLayout title={shop.name}>
+        <SceneFrame
+            title={shop.name}
+            place="shops"
+            npc={{ name: 'Ms. Adaeze', icon: '👩‍💼' }}
+            line="Take your time. Everything is priced fair."
+        >
             <Link href="/shops" className="text-sm text-amber-400 hover:underline">
                 &larr; All shops
             </Link>
@@ -131,6 +138,6 @@ export default function ShopPage({ shop, wallet }: Props) {
                     </ul>
                 )}
             </section>
-        </GameLayout>
+        </SceneFrame>
     );
 }
