@@ -24,6 +24,7 @@ use App\Services\Conflict\DistrictIncomeService;
 use App\Services\Conflict\ConflictProcessor;
 use App\Services\Core\GameSettings;
 
+
 class ConflictController extends Controller
 {
     public function index(Request $request, ConflictService $service, DistrictIncomeService $income): Response

@@ -21,6 +21,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use App\Models\Conflict\ConflictEvent;
 use App\Services\Core\GameSettings;
+use App\Models\Conflict\DistrictInfluence;
 
 /** Declaring a conflict and fighting in it. Resolution lives in ConflictProcessor. */
 class ConflictService
@@ -82,6 +83,15 @@ class ConflictService
                 $busy = Conflict::where('status', '!=', ConflictStatus::Resolved->value)
                     ->where(fn ($q) => $q->whereIn('attacker_faction_id', $ids)->orWhereIn('defender_faction_id', $ids))
                     ->exists();
+                if ($busy) {
+                    throw new GameRuleException('Your faction or the target is already in an unresolved war.');
+                }
+                $holders = DistrictInfluence::where('district_id', $district->id)
+                    ->where('points', '>', 0)
+                    ->pluck('faction_id');
+                if ($holders->isNotEmpty() && ! $holders->contains($defender->id)) {
+                    throw new GameRuleException("{$defender->name} has no influence in {$district->name}. Pick a district they hold, or an unclaimed one.");
+                }
                 $shieldMinutes = (int) $this->settings->get('conflict.shield_minutes', 30);
                 if ($shieldMinutes > 0) {
                     // The defender lost a recent war: it took part, and somebody else won.

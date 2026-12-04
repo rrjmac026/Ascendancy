@@ -48,7 +48,30 @@ class GameSettings
             // Energy
             'energy.max' => ['label' => 'Max energy', 'group' => 'Energy', 'type' => 'int', 'min' => 1, 'max' => 1000],
             'energy.regen_interval_seconds' => ['label' => 'Seconds per +1 energy', 'group' => 'Energy', 'type' => 'int', 'min' => 10, 'max' => 3600],
-        ];
+
+            'crime.bail_per_minute' => ['label' => 'Bail per remaining minute', 'group' => 'Crime', 'type' => 'int', 'min' => 0, 'max' => 1_000_000, 'hint' => 'minor units (1000 = 10.00 ASD)'],
+        ] + self::crimeDefinitions();
+    }
+
+        /** One group of editable values per crime, built from the config. */
+    private static function crimeDefinitions(): array
+    {
+        $out = [];
+
+        foreach (config('ascendancy.crime.crimes', []) as $slug => $c) {
+            $p = "crime.crimes.{$slug}.";
+            $n = $c['name'];
+
+            $out[$p.'jail_minutes'] = ['label' => "{$n}: jail (minutes)", 'group' => 'Crime', 'type' => 'int', 'min' => 1, 'max' => 1440];
+            $out[$p.'base_chance'] = ['label' => "{$n}: base chance (%)", 'group' => 'Crime', 'type' => 'int', 'min' => 0, 'max' => 100, 'hint' => 'before the stat bonus; final odds stay 5-95%'];
+            $out[$p.'energy'] = ['label' => "{$n}: energy cost", 'group' => 'Crime', 'type' => 'int', 'min' => 0, 'max' => 100];
+            $out[$p.'min'] = ['label' => "{$n}: min reward", 'group' => 'Crime', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units'];
+            $out[$p.'max'] = ['label' => "{$n}: max reward", 'group' => 'Crime', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units'];
+        }
+
+        $out['crime.bail_per_minute'] = ['label' => 'Bail per remaining minute', 'group' => 'Crime', 'type' => 'int', 'min' => 0, 'max' => 1_000_000, 'hint' => 'minor units (1000 = 10.00 ASD)'];
+
+        return $out;
     }
 
     /** @return array<string, mixed> */

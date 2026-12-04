@@ -8,22 +8,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('crime_attempts', function (Blueprint $table) {
+        Schema::create('game_settings', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('character_id')->constrained()->cascadeOnDelete();
-            $table->string('crime');
-            $table->string('idempotency_key', 80);
-            $table->boolean('success');
-            $table->unsignedBigInteger('payout')->default(0);
-            $table->unsignedInteger('jail_minutes')->default(0);
-            $table->timestamp('created_at')->useCurrent();
-
-            $table->unique(['character_id', 'idempotency_key']);
+            $table->string('key')->unique();
+            $table->json('value');
+            $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('crime_attempts');
+        Schema::dropIfExists('game_settings');
     }
 };

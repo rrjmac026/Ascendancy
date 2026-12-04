@@ -39,7 +39,9 @@ class CrimeService
     /** @return array<string, mixed> */
     public function overview(Character $character): array
     {
-        $crimes = collect(config('ascendancy.crime.crimes'))->map(fn (array $d, string $slug) => [
+        $crimes = collect(array_keys(config('ascendancy.crime.crimes')))
+            ->mapWithKeys(fn (string $s) => [$s => $this->crimeDef($s)])
+            ->map(fn (array $d, string $slug) => [
             'slug' => $slug,
             'name' => $d['name'],
             'stat' => $d['stat'],
@@ -76,7 +78,7 @@ class CrimeService
 
     public function attempt(Character $actor, string $slug, string $key): CrimeAttempt
     {
-        $def = config("ascendancy.crime.crimes.{$slug}");
+        $def = $this->crimeDef($slug);
         if ($def === null) {
             throw new GameRuleException('Unknown crime.');
         }
@@ -99,7 +101,7 @@ class CrimeService
 
             $this->energy->spend($char, (int) $def['energy']);
 
-            $success = random_int(1, 100) <= $this->chance($char, $def);
+            $success = $this->roll() <= $this->chance($char, $def);
             $payout = 0;
             $jailMinutes = 0;
 
@@ -186,11 +188,33 @@ class CrimeService
             ->first();
     }
 
+    /** Config definition with any admin overrides applied. */
+    private function crimeDef(string $slug): ?array
+    {
+        $def = config("ascendancy.crime.crimes.{$slug}");
+        if ($def === null) {
+            return null;
+        }
+
+        $settings = app(\App\Services\Core\GameSettings::class);
+        foreach (['jail_minutes', 'base_chance', 'energy', 'min', 'max'] as $field) {
+            $def[$field] = $settings->get("crime.crimes.{$slug}.{$field}", $def[$field]);
+        }
+        $def['max'] = max($def['min'], $def['max']); // keeps random_int safe if min > max
+
+        return $def;
+    }
+
+    protected function roll(): int
+    {
+        return random_int(1, 100);
+    }
+
     private function bailCost(ScheduledActivity $jail): int
     {
         $seconds = max(0, (int) ceil(now()->diffInSeconds($jail->due_at, false)));
         $minutes = max(1, (int) ceil($seconds / 60));
 
-        return $minutes * (int) config('ascendancy.crime.bail_per_minute', 1_000);
+        return $minutes * (int) app(\App\Services\Core\GameSettings::class)->get('crime.bail_per_minute', 1_000);
     }
 }

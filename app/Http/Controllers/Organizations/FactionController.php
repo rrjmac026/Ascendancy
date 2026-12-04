@@ -15,6 +15,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Enums\Conflict\ConflictStatus;
+use App\Models\Conflict\Conflict;
+use App\Models\Conflict\DistrictInfluence;
+use App\Services\Conflict\ArmyService;
+use App\Services\Conflict\DistrictIncomeService;
 
 class FactionController extends Controller
 {
@@ -83,7 +88,7 @@ class FactionController extends Controller
         return redirect()->route('factions.show', $faction)->with('status', "{$faction->name} founded.");
     }
 
-    public function show(Request $request, Faction $faction): Response
+   public function show(Request $request, Faction $faction, DistrictIncomeService $income, ArmyService $army): Response
     {
         $character = $request->user()->character;
         $faction->load('founder:id,name');
@@ -124,7 +129,8 @@ class FactionController extends Controller
                 ])
                 ->values()
             : [];
-
+        $war = $this->warStats($faction);
+        
         return Inertia::render('factions/show', [
             'faction' => [
                 'slug' => $faction->slug,
@@ -135,6 +141,11 @@ class FactionController extends Controller
                 'founder_name' => $faction->founder?->name,
             ],
             'members' => $members,
+            'record' => $war['record'],
+            'recent_wars' => $war['recent'],
+            'districts_held' => $this->districtsHeld($faction, $income),
+            // Members only: rivals must not be able to scout your army.
+            'reserve' => $isActive ? $army->reserve($faction->id) : null,
             'applications' => $applications,
             // Only members see the treasury.
             'treasury' => $isActive ? ['balance' => (int) $faction->treasury()->value('balance')] : null,
@@ -199,5 +210,77 @@ class FactionController extends Controller
         $service->withdraw($request->user()->character, $faction, (int) $data['amount'], $data['idempotency_key']);
 
         return back()->with('status', 'Withdrawn from the treasury.');
+    }
+        /** @return array{record: array<string, mixed>, recent: \Illuminate\Support\Collection} */
+    private function warStats(Faction $faction): array
+    {
+        $wars = Conflict::with(['attacker:id,name', 'defender:id,name', 'district:id,name'])
+            ->where('status', ConflictStatus::Resolved->value)
+            ->where(fn ($q) => $q->where('attacker_faction_id', $faction->id)->orWhere('defender_faction_id', $faction->id))
+            ->orderByDesc('resolved_at')
+            ->get();
+
+        $rows = $wars->map(function (Conflict $c) use ($faction) {
+            $attacking = $c->attacker_faction_id === $faction->id;
+            $result = $c->winner_faction_id === null ? 'draw' : ($c->winner_faction_id === $faction->id ? 'win' : 'loss');
+
+            return [
+                'id' => $c->id,
+                'opponent' => ($attacking ? $c->defender : $c->attacker)->name,
+                'district' => $c->district->name,
+                'role' => $attacking ? 'attacker' : 'defender',
+                'result' => $result,
+            ];
+        });
+
+        $count = fn (string $role, string $result) => $rows->where('role', $role)->where('result', $result)->count();
+        $wins = $rows->where('result', 'win')->count();
+        $losses = $rows->where('result', 'loss')->count();
+
+        // Current win streak: newest first, stalemates are skipped, the first loss ends it.
+        $streak = 0;
+        foreach ($rows->where('result', '!=', 'draw') as $r) {
+            if ($r['result'] !== 'win') {
+                break;
+            }
+            $streak++;
+        }
+
+        return [
+            'record' => [
+                'wins' => $wins,
+                'losses' => $losses,
+                'stalemates' => $rows->where('result', 'draw')->count(),
+                'total' => $rows->count(),
+                'win_rate' => $rows->count() > 0 ? (int) round($wins / $rows->count() * 100) : null,
+                'streak' => $streak,
+                'as_attacker' => ['wins' => $count('attacker', 'win'), 'losses' => $count('attacker', 'loss')],
+                'as_defender' => ['wins' => $count('defender', 'win'), 'losses' => $count('defender', 'loss')],
+            ],
+            'recent' => $rows->take(5)->values(),
+        ];
+    }
+
+    /** Districts this faction clearly leads (a tie at the top counts as nobody), with the hourly income each pays. */
+    private function districtsHeld(Faction $faction, DistrictIncomeService $income): \Illuminate\Support\Collection
+    {
+        $districtIds = DistrictInfluence::where('faction_id', $faction->id)->where('points', '>', 0)->pluck('district_id');
+
+        return DistrictInfluence::with('district:id,name')
+            ->whereIn('district_id', $districtIds)
+            ->where('points', '>', 0)
+            ->orderByDesc('points')
+            ->get()
+            ->groupBy('district_id')
+            ->map(function ($rows) use ($faction, $income) {
+                $top = $rows->first();
+                $tied = $rows->count() > 1 && $rows->get(1)->points === $top->points;
+
+                return $top->faction_id === $faction->id && ! $tied
+                    ? ['name' => $top->district->name, 'points' => $top->points, 'income' => $income->incomeFor($top->points)]
+                    : null;
+            })
+            ->filter()
+            ->values();
     }
 }

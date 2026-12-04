@@ -69,12 +69,12 @@ const GROUPS: { title: string; items: Item[] }[] = [
         items: [
             { href: '/factions', label: 'My Faction', img: 'faction' },
             { href: '/conflicts', label: 'My Conflicts', img: 'conflicts' },
+            { href: '/crime', label: 'Crime & Justice', emoji: '🚔' },
         ],
     },
 ];
 
 const SOON: ComingSoonItem[] = [
-    { label: 'Crime & Justice', emoji: '🚔', phase: 5 },
     { label: 'Politics', emoji: '🏛️', phase: 7 },
 ];
 

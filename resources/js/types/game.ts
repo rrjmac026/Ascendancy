@@ -382,3 +382,24 @@ export type PropertyMe = {
     max_owned: number;
     faction: { name: string; can_buy: boolean; treasury: number; has_hq: boolean } | null;
 };
+
+export type FactionRecord = {
+    wins: number;
+    losses: number;
+    stalemates: number;
+    total: number;
+    win_rate: number | null;
+    streak: number;
+    as_attacker: { wins: number; losses: number };
+    as_defender: { wins: number; losses: number };
+};
+
+export type FactionRecentWar = {
+    id: number;
+    opponent: string;
+    district: string;
+    role: 'attacker' | 'defender';
+    result: 'win' | 'loss' | 'draw';
+};
+
+export type FactionDistrictHeld = { name: string; points: number; income: number };
