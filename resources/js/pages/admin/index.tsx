@@ -1,6 +1,7 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import GameLayout from '@/layouts/game-layout';
+
 
 type Props = {
     stats: { users: number; characters: number; pending_activities: number };
@@ -52,6 +53,12 @@ export default function AdminIndex({ stats, activities }: Props) {
                 <section className="rounded-xl border border-slate-800 bg-slate-900 p-6 md:col-span-3">
                     <h1 className="text-xl font-semibold">Admin</h1>
                     <p className="mt-1 text-sm text-slate-400">Staff tools. Every action is logged with a reason.</p>
+                    <Link href="/admin/settings" className="mt-3 inline-block rounded-md border border-amber-500/40 px-3 py-1.5 text-sm text-amber-400 hover:bg-amber-500/10">
+                        Game settings →
+                    </Link>
+                    <Link href="/admin/audit" className="mt-3 ml-2 inline-block rounded-md border border-amber-500/40 px-3 py-1.5 text-sm text-amber-400 hover:bg-amber-500/10">
+                        Audit log →
+                    </Link>
                 </section>
 
                 {cards.map((c) => (

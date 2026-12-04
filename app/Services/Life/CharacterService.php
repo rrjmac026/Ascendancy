@@ -12,6 +12,7 @@ use App\Services\Core\OutboxService;
 use App\Services\Economy\TransferService;
 use App\Services\Economy\WalletService;
 use Illuminate\Support\Facades\DB;
+use App\Services\Core\GameSettings;
 
 class CharacterService
 {
@@ -20,6 +21,7 @@ class CharacterService
         private readonly TransferService $transfers,
         private readonly OutboxService $outbox,
         private readonly HomeService $homes,
+        private readonly GameSettings $settings,
     ) {}
 
     /** Everyone starts as an ordinary person: base stats, a wallet, starter cash and a house of their choice. */
@@ -54,11 +56,12 @@ class CharacterService
 
             $this->transfers->mint(
                 to: $wallet,
-                amount: (int) config('ascendancy.economy.starting_cash'),
+                amount: (int) $this->settings->get('economy.starting_cash', 50_000),
                 type: TransactionType::StarterGrant,
                 reason: 'Starting funds',
                 idempotencyKey: "starter-grant:character:{$character->id}",
                 actorCharacterId: $character->id,
+                
             );
 
             $this->outbox->record('character.created', [

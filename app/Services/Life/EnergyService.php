@@ -5,6 +5,7 @@ namespace App\Services\Life;
 use App\Exceptions\GameRuleException;
 use App\Models\Life\Character;
 use Carbon\Carbon;
+use App\Services\Core\GameSettings;
 
 /**
  * Energy regenerates by elapsed-time calculation: no timers, no jobs.
@@ -12,9 +13,11 @@ use Carbon\Carbon;
  */
 class EnergyService
 {
+    public function __construct(private readonly GameSettings $settings) {}
+
     public function max(): int
     {
-        return (int) config('ascendancy.energy.max');
+        return (int) $this->settings->get('energy.max', 100);
     }
 
     public function current(Character $character): int
@@ -26,7 +29,7 @@ class EnergyService
     public function snapshot(Character $character): array
     {
         $max = $this->max();
-        $interval = max(1, (int) config('ascendancy.energy.regen_interval_seconds'));
+        $interval = max(1, (int) $this->settings->get('energy.regen_interval_seconds', 180));
 
         if ($character->energy >= $max) {
             return [$max, now()];

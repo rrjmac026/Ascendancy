@@ -11,6 +11,7 @@ use App\Models\Conflict\TroopMovement;
 use App\Services\Core\OutboxService;
 use Illuminate\Support\Facades\DB;
 use App\Models\Conflict\ConflictEvent;
+use App\Services\Core\GameSettings;
 
 /**
  * Advances a conflict exactly once per step: lands troops, runs battle rounds, resolves.
@@ -19,7 +20,10 @@ use App\Models\Conflict\ConflictEvent;
  */
 class ConflictProcessor
 {
-    public function __construct(private readonly OutboxService $outbox) {}
+    public function __construct(
+        private readonly OutboxService $outbox,
+        private readonly GameSettings $settings,
+    ) {}
 
     public function process(int $conflictId): void
     {
@@ -88,7 +92,7 @@ class ConflictProcessor
     /** One round per tick: both sides hit each other at the same time. Needs troops on both sides. */
     private function battle(Conflict $c): void
     {
-        $tick = max(1, (int) config('ascendancy.conflict.tick_seconds', 60));
+        $tick = max(1, (int) $this->settings->get('conflict.tick_seconds', 60));
         $from = $c->last_tick_at ?? $c->starts_at;
         $until = now()->lessThan($c->ends_at) ? now() : $c->ends_at;
 
@@ -98,7 +102,7 @@ class ConflictProcessor
         }
         $ticks = min($ticks, max(1, (int) config('ascendancy.conflict.max_catchup_ticks', 20)));
 
-        $rate = (float) config('ascendancy.conflict.troop_casualty_rate', 0.15);
+        $rate = (float) $this->settings->get('conflict.troop_casualty_rate', 0.15);
         $a = $c->attacker_troops;
         $d = $c->defender_troops;
 
@@ -146,9 +150,9 @@ class ConflictProcessor
 
     private function resolve(Conflict $c): void
     {
-                $divisor = max(1, (int) config('ascendancy.conflict.influence_weight_divisor', 4));
-        $gain = (int) config('ascendancy.conflict.influence_gain', 100);
-        $loss = (int) config('ascendancy.conflict.influence_loss', 50);
+        $divisor = max(1, (int) config('ascendancy.conflict.influence_weight_divisor', 4));
+        $gain = (int) $this->settings->get('conflict.influence_gain', 100);
+        $loss = (int) $this->settings->get('conflict.influence_loss', 50);
         $weight = 1; // troops decide the war: each surviving troop simply counts as 1
 
         $aInfluence = $this->influence($c->district_id, $c->attacker_faction_id);

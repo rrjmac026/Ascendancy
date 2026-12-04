@@ -19,7 +19,7 @@ class HomeController extends Controller
         }
 
         return Inertia::render('home/choose', [
-            'houses' => $homes->houses(),
+            'houses' => $homes->houses($request->user()->character),
         ]);
     }
 

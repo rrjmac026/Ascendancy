@@ -17,6 +17,7 @@ use App\Services\Core\OutboxService;
 use App\Services\Economy\TransferService;
 use App\Services\Organizations\MembershipService;
 use Illuminate\Support\Facades\DB;
+use App\Services\Core\GameSettings;
 
 /** Recruiting troops into a faction reserve and sending them to a conflict. Battle itself lives in ConflictProcessor. */
 class ArmyService
@@ -25,21 +26,22 @@ class ArmyService
         private readonly TransferService $transfers,
         private readonly MembershipService $memberships,
         private readonly OutboxService $outbox,
+        private readonly GameSettings $settings,
     ) {}
 
     public function troopCost(): int
     {
-        return (int) config('ascendancy.conflict.troop_cost', 5_000);
+        return (int) $this->settings->get('conflict.troop_cost', 5_000);
     }
 
     public function travelSeconds(): int
     {
-        return (int) config('ascendancy.conflict.troop_travel_seconds', 60);
+        return (int) $this->settings->get('conflict.troop_travel_seconds', 60);
     }
 
     public function maxRecruit(): int
     {
-        return (int) config('ascendancy.conflict.troop_max_recruit', 100);
+        return (int) $this->settings->get('conflict.troop_max_recruit', 100);
     }
 
     public function reserve(int $factionId): int

@@ -12,6 +12,7 @@ use App\Services\Core\OutboxService;
 use App\Services\Economy\TransferService;
 use App\Services\Economy\WalletService;
 use Illuminate\Support\Facades\DB;
+use App\Enums\Life\CharacterStatus;
 
 /**
  * Completes a due activity exactly once.
@@ -38,6 +39,7 @@ class ActivityProcessor
             match ($activity->type) {
                 ActivityType::Shift => $this->completeShift($activity),
                 ActivityType::Training => $this->completeTraining($activity),
+                ActivityType::Jail => $this->completeJail($activity),
             };
 
             $activity->update([
@@ -82,5 +84,11 @@ class ActivityProcessor
             $stat->value + (int) $activity->payload['gain'],
         );
         $stat->save();
+    }
+    private function completeJail(ScheduledActivity $activity): void
+    {
+        $character = Character::whereKey($activity->character_id)->lockForUpdate()->firstOrFail();
+        $character->status = CharacterStatus::Active;
+        $character->save();
     }
 }

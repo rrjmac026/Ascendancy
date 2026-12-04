@@ -20,6 +20,7 @@ use App\Services\Organizations\MembershipService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use App\Models\Conflict\ConflictEvent;
+use App\Services\Core\GameSettings;
 
 /** Declaring a conflict and fighting in it. Resolution lives in ConflictProcessor. */
 class ConflictService
@@ -29,16 +30,17 @@ class ConflictService
         private readonly MembershipService $memberships,
         private readonly EnergyService $energy,
         private readonly OutboxService $outbox,
+        private readonly GameSettings $settings,
     ) {}
 
     public function declarationCost(): int
     {
-        return (int) config('ascendancy.conflict.declaration_cost', 100_000);
+        return (int) $this->settings->get('conflict.declaration_cost', 100_000);
     }
 
     public function actionEnergyCost(): int
     {
-        return (int) config('ascendancy.conflict.action_energy_cost', 10);
+        return (int) $this->settings->get('conflict.action_energy_cost', 10);
     }
 
     public function declare(Character $actor, Faction $attacker, Faction $defender, District $district, string $key): Conflict
@@ -71,7 +73,7 @@ class ConflictService
                     throw new GameRuleException('Only the faction leader can declare a conflict.');
                 }
 
-                $minMembers = (int) config('ascendancy.conflict.min_members', 1);
+                $minMembers = (int) $this->settings->get('conflict.min_members', 1);
                 if ($attacker->activeMembers()->count() < $minMembers) {
                     throw new GameRuleException("Your faction needs at least {$minMembers} members to declare a conflict.");
                 }
@@ -80,7 +82,7 @@ class ConflictService
                 $busy = Conflict::where('status', '!=', ConflictStatus::Resolved->value)
                     ->where(fn ($q) => $q->whereIn('attacker_faction_id', $ids)->orWhereIn('defender_faction_id', $ids))
                     ->exists();
-                $shieldMinutes = (int) config('ascendancy.conflict.shield_minutes', 30);
+                $shieldMinutes = (int) $this->settings->get('conflict.shield_minutes', 30);
                 if ($shieldMinutes > 0) {
                     // The defender lost a recent war: it took part, and somebody else won.
                     $shielded = Conflict::where('status', ConflictStatus::Resolved->value)
@@ -95,7 +97,7 @@ class ConflictService
                     }
                 }
 
-                $cooldown = (int) config('ascendancy.conflict.cooldown_minutes', 60);
+                $cooldown = (int) $this->settings->get('conflict.cooldown_minutes', 60);
                 $recent = Conflict::where('attacker_faction_id', $attacker->id)
                     ->where('created_at', '>', now()->subMinutes($cooldown))
                     ->exists();
@@ -123,8 +125,8 @@ class ConflictService
                     ['attacker_faction_id' => $attacker->id, 'defender_faction_id' => $defender->id, 'district_id' => $district->id],
                 );
 
-                $startsAt = now()->addMinutes((int) config('ascendancy.conflict.prep_minutes', 5));
-                $endsAt = $startsAt->copy()->addMinutes((int) config('ascendancy.conflict.active_minutes', 15));
+               $startsAt = now()->addMinutes((int) $this->settings->get('conflict.prep_minutes', 5));
+                $endsAt = $startsAt->copy()->addMinutes((int) $this->settings->get('conflict.active_minutes', 15));
 
                 $conflict = Conflict::create([
                     'attacker_faction_id' => $attacker->id,
@@ -212,7 +214,7 @@ class ConflictService
 
             // The hit also cuts down enemy troops that are already on the ground.
             $enemyColumn = $side === 'attacker' ? 'defender_troops' : 'attacker_troops';
-            $divisor = max(1, (int) config('ascendancy.conflict.fight_kill_divisor', 5));
+            $divisor = max(1, (int) $this->settings->get('conflict.fight_kill_divisor', 5));
             $kills = min((int) $c->{$enemyColumn}, intdiv($points, $divisor));
             if ($kills > 0) {
                 $c->decrement($enemyColumn, $kills);

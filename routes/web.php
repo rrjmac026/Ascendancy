@@ -21,6 +21,8 @@ use App\Http\Controllers\Business\StorefrontController;
 use App\Http\Controllers\Conflict\ConflictController;
 use App\Http\Controllers\Conflict\ArmyController;
 use App\Http\Controllers\Life\HomeController;
+use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Justice\CrimeController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -46,6 +48,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [AdminController::class, 'index'])->name('admin.index');
         Route::post('/activities/{activity}/complete', [AdminController::class, 'completeActivity'])->name('admin.activities.complete');
         Route::post('/grant-money', [AdminController::class, 'grantMoney'])->name('admin.grant');
+        Route::get('/settings', [SettingsController::class, 'index'])->name('admin.settings');
+        Route::post('/settings', [SettingsController::class, 'update'])->name('admin.settings.update');
+        Route::post('/settings/reset', [SettingsController::class, 'reset'])->name('admin.settings.reset');
+        Route::get('/audit', [AdminController::class, 'audit'])->name('admin.audit');
     });
 
     // Everything below needs a character.
@@ -181,5 +187,8 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/army/recruit', [ArmyController::class, 'recruit'])->middleware('throttle:20,1')->name('army.recruit');
         Route::post('/conflicts/{conflict}/troops', [ArmyController::class, 'send'])->middleware('throttle:30,1')->name('conflicts.troops');
+        Route::get('/crime', [CrimeController::class, 'index'])->name('crime.index');
+        Route::post('/crime/attempt', [CrimeController::class, 'attempt'])->middleware('throttle:30,1')->name('crime.attempt');
+        Route::post('/crime/bail', [CrimeController::class, 'bail'])->middleware('throttle:10,1')->name('crime.bail');
     });
 });

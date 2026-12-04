@@ -21,6 +21,7 @@ use App\Services\World\PropertyService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Services\Core\GameSettings;
 
 class BusinessService
 {
@@ -29,17 +30,17 @@ class BusinessService
         private readonly WalletService $wallets,
         private readonly InventoryService $inventory,
         private readonly OutboxService $outbox,
+        private readonly GameSettings $settings,
     ) {}
 
-    /** Founding fee in minor units. */
     public function foundingCost(): int
     {
-        return (int) config('ascendancy.business.founding_cost', 150_000);
+        return (int) $this->settings->get('business.founding_cost', 150_000);
     }
 
     public function maxPerCharacter(): int
     {
-        return (int) config('ascendancy.business.max_per_character', 1);
+        return (int) $this->settings->get('business.max_per_character', 1);
     }
 
     public function ownedCount(Character $character): int

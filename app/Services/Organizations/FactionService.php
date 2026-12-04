@@ -15,6 +15,7 @@ use App\Services\Economy\TransferService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Services\Core\GameSettings;
 
 class FactionService
 {
@@ -29,12 +30,12 @@ class FactionService
         private readonly TransferService $transfers,
         private readonly MembershipService $memberships,
         private readonly OutboxService $outbox,
+        private readonly GameSettings $settings,
     ) {}
 
-    /** Founding fee in minor units (default 5,000.00). Override with config('ascendancy.factions.founding_cost'). */
     public function foundingCost(): int
     {
-        return (int) config('ascendancy.factions.founding_cost', 500_000);
+        return (int) $this->settings->get('factions.founding_cost', 500_000);
     }
 
     public function create(

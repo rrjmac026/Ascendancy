@@ -25,4 +25,6 @@ enum TransactionType: string
     case TroopRecruitment = 'troop_recruitment';
     case DistrictIncome = 'district_income';
     case PropertyPurchase = 'property_purchase';
+    case CrimeProceeds = 'crime_proceeds';
+    case Bail = 'bail';
 }

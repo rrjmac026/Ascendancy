@@ -189,14 +189,37 @@ export default function Sidebar({ open, onClose }: Props) {
                         ))}
 
                         {user?.is_admin && (
-                            <Link
-                                href="/admin"
-                                onClick={onClose}
-                                className="group flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-white"
-                            >
-                                <NavIcon emoji="🛠️" />
-                                Admin
-                            </Link>
+                            <div>
+                                <p className="mb-1 px-3 text-[11px] font-bold uppercase tracking-[0.2em] text-amber-200/50">Admin</p>
+
+                                <div className="space-y-0.5">
+                                    {[
+                                        { href: '/admin', label: 'Admin tools', exact: true },
+                                        { href: '/admin/settings', label: 'Game settings', exact: false },
+                                        { href: '/admin/audit', label: 'Audit log', exact: false },
+                                    ].map((item) => {
+                                        const active = item.exact ? url === item.href || url.startsWith(`${item.href}?`) : isActive(item.href);
+
+                                        return (
+                                            <Link
+                                                key={item.href}
+                                                href={item.href}
+                                                onClick={onClose}
+                                                aria-current={active ? 'page' : undefined}
+                                                className={`group relative flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm font-semibold transition ${
+                                                    active
+                                                        ? 'bg-gradient-to-r from-amber-400/25 to-amber-400/5 text-amber-200 ring-1 ring-amber-400/50 shadow-[0_0_20px_-6px_#fbbf24]'
+                                                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                                                }`}
+                                            >
+                                                {active && <span className="absolute -left-3 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r bg-amber-400 shadow-[0_0_12px_#fbbf24]" />}
+                                                <NavIcon emoji={item.href === '/admin' ? '🛠️' : item.href === '/admin/audit' ? '📜' : '⚙️'} />
+                                                {item.label}
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            </div>
                         )}
 
                         {/* Coming Soon */}
@@ -220,7 +243,7 @@ export default function Sidebar({ open, onClose }: Props) {
                     </nav>
 
                     {/* User Footer */}
-                    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-black/50 p-2.5 backdrop-blur">
+                     <div className="sticky bottom-0 mt-4 flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-slate-950/95 p-2.5 backdrop-blur">
                         <div className="grid size-9 flex-none place-items-center rounded-full border-2 border-amber-400/70 bg-slate-800 text-xs font-bold text-amber-300">
                             {(user?.name ?? 'G').slice(0, 2).toUpperCase()}
                         </div>

@@ -22,6 +22,7 @@ use Inertia\Response;
 use App\Models\Conflict\ConflictEvent;
 use App\Services\Conflict\DistrictIncomeService;
 use App\Services\Conflict\ConflictProcessor;
+use App\Services\Core\GameSettings;
 
 class ConflictController extends Controller
 {
@@ -135,7 +136,7 @@ class ConflictController extends Controller
         return redirect()->route('conflicts.show', $conflict)->with('status', 'Conflict declared. Prepare your forces.');
     }
 
-    public function show(Request $request, Conflict $conflict, ArmyService $army, ConflictProcessor $processor): Response
+    public function show(Request $request, Conflict $conflict, ArmyService $army, ConflictProcessor $processor, GameSettings $settings): Response
     {
         // Move the war forward right now, so the fight is live without waiting for the scheduler.
         if ($conflict->status !== ConflictStatus::Resolved) {
@@ -193,7 +194,7 @@ class ConflictController extends Controller
             'me' => [
                 'side' => $side,
                 'can_fight' => $eligible && $phase === 'active',
-                'energy_cost' => (int) config('ascendancy.conflict.action_energy_cost', 10),
+                'energy_cost' => (int) $settings->get('conflict.action_energy_cost', 10),
                 'points' => (int) ($own?->points ?? 0),
                 'actions' => (int) ($own?->actions ?? 0),
             ],

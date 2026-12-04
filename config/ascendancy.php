@@ -72,12 +72,8 @@ return [
         'troop_max_recruit' => 100,      // troops per recruit action
         'troop_travel_seconds' => 60,    // time for troops to reach the district
         'troop_weight' => 3,             // each surviving troop adds this much to the final tally
-        'troop_casualty_rate' => 0.15,   // share of a side's troops killed per battle tick (randomised 70-130%)
-        'tick_seconds' => 60,            // one battle round per minute
-        'fight_kill_divisor' => 5,       // each war action kills (points / this) enemy troops
-        'max_catchup_ticks' => 20,       // bounded catch-up after downtime
+        'fight_kill_divisor' => 5,       // each war action kills (points / this) enemy troops        
         'shield_minutes' => 0,          // after a war ends, the winner can't be attacked for this long/ Testing phase
-
         'troop_casualty_rate' => 0.06,   // share of a side's troops killed per battle tick (randomised 70-130%)
         'tick_seconds' => 10,            // one battle round every 10 seconds, so dots keep dying
         'max_catchup_ticks' => 120,
@@ -86,5 +82,15 @@ return [
     'district_income' => [
         'base' => 10_000,    // minor units per hour (100.00 ASD) for leading a district
         'per_point' => 100,  // plus this much per influence point (100 influence = +100.00 ASD)
+    ],
+
+    'crime' => [
+        'bail_per_minute' => 1_000, // minor units (10.00 ASD per remaining minute)
+        'crimes' => [
+            'pickpocket' => ['name' => 'Pickpocket a tourist', 'stat' => 'dexterity', 'energy' => 5, 'base_chance' => 55, 'min' => 2_000, 'max' => 6_000, 'jail_minutes' => 2],
+            'shoplift' => ['name' => 'Shoplift from a store', 'stat' => 'charisma', 'energy' => 8, 'base_chance' => 45, 'min' => 5_000, 'max' => 12_000, 'jail_minutes' => 4],
+            'burglary' => ['name' => 'Burgle a house', 'stat' => 'intelligence', 'energy' => 15, 'base_chance' => 35, 'min' => 15_000, 'max' => 40_000, 'jail_minutes' => 8],
+            'armed_robbery' => ['name' => 'Armed robbery', 'stat' => 'strength', 'energy' => 25, 'base_chance' => 30, 'min' => 50_000, 'max' => 120_000, 'jail_minutes' => 15],
+        ],
     ],
 ];

@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Models\Core\AuditLog;
 
 class AdminController extends Controller
 {
@@ -62,5 +63,23 @@ class AdminController extends Controller
         $admin->grantMoney($request->user(), $data['character_name'], $minor, $data['reason'], $data['idempotency_key']);
 
         return back()->with('status', 'Money granted.');
+    }
+
+    public function audit(): Response
+    {
+        $page = AuditLog::with('actor:id,name')->latest('id')->simplePaginate(25);
+
+        return Inertia::render('admin/audit', [
+            'logs' => $page->getCollection()->map(fn (AuditLog $l) => [
+                'id' => $l->id,
+                'action' => $l->action,
+                'actor' => $l->actor?->name,
+                'reason' => $l->reason,
+                'details' => $l->details,
+                'created_at' => $l->created_at?->toIso8601String(),
+            ])->values(),
+            'prev' => $page->previousPageUrl(),
+            'next' => $page->nextPageUrl(),
+        ]);
     }
 }

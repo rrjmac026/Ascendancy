@@ -13,6 +13,7 @@ use App\Services\Economy\TransferService;
 use App\Services\Economy\WalletService;
 use App\Services\Life\ActivityProcessor;
 use Illuminate\Support\Facades\DB;
+use App\Services\Core\GameSettings;
 
 class AdminService
 {
@@ -20,6 +21,7 @@ class AdminService
         private readonly ActivityProcessor $processor,
         private readonly TransferService $transfers,
         private readonly WalletService $wallets,
+        private readonly GameSettings $settings,
     ) {}
 
     public function completeActivityNow(User $admin, int $activityId, string $reason): void
@@ -65,7 +67,7 @@ class AdminService
         });
     }
 
-    private function audit(User $admin, string $action, string $subjectType, int $subjectId, string $reason, array $details): void
+    private function audit(User $admin, string $action, ?string $subjectType, ?int $subjectId, string $reason, array $details): void
     {
         AuditLog::create([
             'actor_user_id' => $admin->id,
@@ -75,5 +77,33 @@ class AdminService
             'details' => $details,
             'reason' => $reason,
         ]);
+    }
+
+    public function changeSetting(User $admin, string $key, int|float|string $value, ?string $reason): void
+    {
+        DB::transaction(function () use ($admin, $key, $value, $reason) {
+            $old = $this->settings->get($key);
+            $this->settings->set($admin, $key, $value);
+
+            $this->audit($admin, 'admin.setting.change', null, null, $reason ?: 'Settings change', [
+                'key' => $key,
+                'old' => $old,
+                'new' => $this->settings->get($key),
+            ]);
+        });
+    }
+
+    public function resetSetting(User $admin, string $key, ?string $reason): void
+    {
+        DB::transaction(function () use ($admin, $key, $reason) {
+            $old = $this->settings->get($key);
+            $this->settings->reset($key);
+
+            $this->audit($admin, 'admin.setting.reset', null, null, $reason ?: 'Settings reset', [
+                'key' => $key,
+                'old' => $old,
+                'new' => $this->settings->get($key),
+            ]);
+        });
     }
 }

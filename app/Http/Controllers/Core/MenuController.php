@@ -98,7 +98,7 @@ class MenuController extends Controller
                     'map_x' => $l->map_x,
                     'map_y' => $l->map_y,
                     'price' => $l->price,
-                    'capacity' => $l->capacity,
+                    'residents' => $residents,
                     'owner_name' => $owner?->name,
                     'owner_kind' => $owner === null ? null : ($owner instanceof \App\Models\Organizations\Faction ? 'faction' : 'player'),
                     'purpose' => $l->purpose,

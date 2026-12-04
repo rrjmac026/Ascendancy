@@ -8,6 +8,7 @@ use App\Models\Conflict\DistrictInfluence;
 use App\Services\Core\OutboxService;
 use App\Services\Economy\TransferService;
 use Throwable;
+use App\Services\Core\GameSettings;
 
 /**
  * Pays the faction that leads a district. One payout per district per hour:
@@ -19,13 +20,14 @@ class DistrictIncomeService
     public function __construct(
         private readonly TransferService $transfers,
         private readonly OutboxService $outbox,
+        private readonly GameSettings $settings,
     ) {}
 
     /** Minor units per hour for a given influence total. */
     public function incomeFor(int $points): int
     {
-        return (int) config('ascendancy.district_income.base', 10_000)
-            + $points * (int) config('ascendancy.district_income.per_point', 100);
+        return (int) $this->settings->get('district_income.base', 10_000)
+            + $points * (int) $this->settings->get('district_income.per_point', 100);
     }
 
     /** @return int number of districts processed (already-paid ones count too) */
