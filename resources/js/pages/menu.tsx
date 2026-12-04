@@ -24,6 +24,7 @@ const SHORTCUTS = [
     { href: '/market', icon: '🏪', label: 'Market' },
     { href: '/businesses?scope=all', icon: '🏢', label: 'Businesses' },
     { href: '/properties?scope=all', icon: '🏗️', label: 'Properties' },
+    { href: '/factions?scope=all', icon: '🏴', label: 'Factions' },
     { href: '/conflicts?scope=all', icon: '⚔️', label: 'Conflicts' },
 ];
 

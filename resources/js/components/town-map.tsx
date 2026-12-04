@@ -52,7 +52,6 @@ const TINT: Record<Phase, string> = {
 export const TOWN_PINS: Pin[] = [
     { id: 'activities', slug: 'community-gym', label: 'Park & Gym', icon: '🏃', x: 125.6, y: 137.1, href: '/activities' },
     { id: 'home', slug: 'riverside-apartments', label: 'My Apartment', icon: '🏠', x: 82.5, y: 111.6 },
-    { id: 'factions', label: 'Faction Row', icon: '🏴', x: 116.6, y: 194.5, href: '/factions?scope=all' },
     { id: 'law', slug: 'central-police', label: 'Police Precinct', icon: '🚔', x: 279, y: 33.5, href: '/crime' },
     { id: 'prison', slug: 'stonegate-prison', label: 'Stonegate Prison', icon: '⛓️', x: 258.4, y: 121, href: '/crime' },
     { id: 'hall', slug: 'city-hall', label: 'City Hall', icon: '🏛️', x: 285.3, y: 63.8, locked: 7 },
