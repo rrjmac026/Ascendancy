@@ -129,7 +129,7 @@ it('only lets you attack a district the defender holds, or an unclaimed one', fu
     $district = warDistrict();
 
     // Charlie holds the district, Bravo has nothing there.
-    DistrictInfluence::create(['district_id' => $district->id, 'faction_id' => $c->id, 'points' => 10]);
+        DistrictInfluence::create(['district_id' => District::where('id', '!=', $district->id)->first()->id, 'faction_id' => $b->id, 'points' => 10]);
     expect(fn () => warDeclare($leader, $a, $b, $district))->toThrow(GameRuleException::class, 'has no influence');
 
     // Attacking the holder is fine.

@@ -128,6 +128,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/factions/{faction:slug}/withdraw', [FactionController::class, 'withdraw'])
             ->middleware('throttle:30,1')
             ->name('factions.withdraw');
+        Route::post('/factions/{faction:slug}/war-stake', [FactionController::class, 'setWarStake'])
+            ->middleware('throttle:20,1')
+            ->name('factions.warstake');
         // Businesses
         Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
         Route::get('/businesses/create', [BusinessController::class, 'create'])->name('businesses.create');

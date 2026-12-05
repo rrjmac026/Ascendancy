@@ -316,6 +316,15 @@ function BattleFx({ conflicts, districts }: { conflicts: ActiveConflict[]; distr
                             cls: e.side === 'attacker' ? 'text-red-200' : 'text-sky-200',
                         });
                     }
+                    if (e.kind === 'down' && e.character_name) {
+                        fresh.push({
+                            key: `${e.id}-x`,
+                            x: cx,
+                            y: cy - r,
+                            text: `💀 ${e.character_name}`,
+                            cls: e.side === 'attacker' ? 'text-red-200' : 'text-sky-200',
+                        });
+                    }
                 });
         });
 

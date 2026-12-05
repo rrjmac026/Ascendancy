@@ -140,6 +140,27 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
                             You are on the {me.side === 'attacker' ? conflict.attacker.name : conflict.defender.name} side.
                             {me.actions > 0 && ` You have earned ${me.points} points in ${me.actions} actions.`}
                         </p>
+                                                {me.hp != null && me.max_hp != null && (
+                            <div className="mt-3">
+                                <div className="flex justify-between text-xs text-slate-400">
+                                    <span>❤️ HP</span>
+                                    <span className="font-mono">
+                                        {me.hp} / {me.max_hp}
+                                    </span>
+                                </div>
+                                <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-800">
+                                    <div
+                                        className={`h-full transition-all ${
+                                            me.hp / me.max_hp > 0.5 ? 'bg-emerald-500' : me.hp / me.max_hp > 0.25 ? 'bg-amber-400' : 'bg-red-500'
+                                        }`}
+                                        style={{ width: `${Math.round((me.hp / me.max_hp) * 100)}%` }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                        {me.down && (
+                            <p className="mt-2 text-sm font-semibold text-red-400">💀 You are knocked out and can only watch for the rest of this war.</p>
+                        )}
                         <button
                             type="button"
                             onClick={fight}
@@ -151,7 +172,7 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
                         {!me.can_fight && conflict.phase === 'preparation' && (
                             <p className="mt-2 text-xs text-slate-500">Fighting opens when the preparation timer ends.</p>
                         )}
-                        {!me.can_fight && conflict.phase === 'active' && (
+                        {!me.can_fight && conflict.phase === 'active' && !me.down && (
                             <p className="mt-2 text-xs text-slate-500">You joined after this conflict was declared, so you can only watch.</p>
                         )}
                     </div>

@@ -14,7 +14,11 @@ export default function FeedCard({ conflict, feed }: { conflict: ConflictDetail;
                 <ul className="mt-2 space-y-1.5 text-sm">
                     {feed.map((e) => (
                         <li key={e.id} className="flex items-start justify-between gap-3">
-                            {e.kind === 'fight' && e.side ? (
+                            {e.kind === 'down' && e.side ? (
+                                <span className={e.side === 'attacker' ? 'text-red-300' : 'text-sky-300'}>
+                                    💀 {e.character_name ?? 'Someone'} ({nameOf(e.side)}) was knocked out
+                                </span>
+                            ) : e.kind === 'fight' && e.side ? (
                                 <span className={e.side === 'attacker' ? 'text-red-300' : 'text-sky-300'}>
                                     ⚔ {e.character_name ?? 'Someone'} ({nameOf(e.side)}) hit the enemy
                                     {e.attacker_lost + e.defender_lost > 0 ? ` and took out ${e.attacker_lost + e.defender_lost} 🪖` : ''}

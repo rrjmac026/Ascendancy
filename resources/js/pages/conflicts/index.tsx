@@ -167,11 +167,12 @@ function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[];
     const [target, setTarget] = useState(targets[0]?.slug ?? '');
     const [district, setDistrict] = useState(districts[0]?.slug ?? '');
     const [busy, setBusy] = useState(false);
+    const stake = targets.find((t) => t.slug === target)?.stake ?? 0;
 
     function submit(e: FormEvent) {
         e.preventDefault();
         if (!target || !district) return;
-        if (!confirm(`Declare war? This burns ${formatMoney(cost)} from your faction treasury.`)) return;
+        if (!confirm(`Declare war? This burns ${formatMoney(cost)}${stake > 0 ? ` and locks a ${formatMoney(stake)} stake (lost if the defender wins)` : ''}.`)) return;
         router.post(
             '/conflicts',
             { target, district },
@@ -191,6 +192,7 @@ function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[];
                     {targets.map((t) => (
                         <option key={t.slug} value={t.slug}>
                             {t.name}
+                            {(t.stake ?? 0) > 0 ? ` 🔒 ${formatMoney(t.stake ?? 0)}` : ''}
                         </option>
                     ))}
                 </select>
@@ -212,9 +214,15 @@ function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[];
                 disabled={busy}
                 className="rounded-md bg-red-500 px-4 py-2 text-sm font-semibold text-white hover:bg-red-400 disabled:opacity-50"
             >
-                {busy ? 'Declaring...' : `⚔ Declare (${formatMoney(cost)})`}
+                {busy ? 'Declaring...' : `⚔ Declare (${formatMoney(cost)}${stake > 0 ? ` + ${formatMoney(stake)} stake` : ''})`}
             </button>
+            {stake > 0 && (
+                <p className="text-xs text-amber-300 sm:col-span-3">
+                    🔒 Stake: {formatMoney(stake)} is locked until the war ends. Win and you get it back. Lose and the defender keeps it.
+                </p>
+            )}
         </form>
+        
     );
 }
 

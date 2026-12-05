@@ -60,6 +60,7 @@ type Unit = {
     dyingAt: number | null;
     hero?: string;
     struck?: boolean;
+    fallen?: boolean;
     doneAt?: number;
     label?: THREE.Sprite;
 };
@@ -452,7 +453,7 @@ function disposeWorld(W: World) {
 
 /* ---------- units ---------- */
 
-function spawnUnit(W: World, side: Side, lane: number, o: { born: number; snap: boolean; hero?: string }) {
+function spawnUnit(W: World, side: Side, lane: number, o: { born: number; snap: boolean; hero?: string; fallen?: boolean }) {
     const k = W.kit;
     const hero = !!o.hero;
     const group = new THREE.Group();
@@ -518,6 +519,7 @@ function spawnUnit(W: World, side: Side, lane: number, o: { born: number; snap: 
         killAt: null,
         dyingAt: null,
         hero: o.hero,
+        fallen: o.fallen,
         label,
     };
     W.units.push(u);
@@ -565,10 +567,17 @@ function step(W: World, dt: number) {
         u.x += clamp(tx - u.x, -26 * dt, 26 * dt);
         if (!u.struck && Math.abs(tx - u.x) < 0.4) {
             u.struck = true;
-            u.doneAt = t + 1.4;
-            emit(W, fx, 1.6, u.z, 0xfde047, 22, { speed: 11 });
-            addRing(W, fx, u.z, HEX[u.side], 6, 0.6);
-            addFloater(W, fx, 4.5, u.z, `⚔ ${u.hero}`, '#fcd34d');
+            if (u.fallen) {
+                u.doneAt = t + 0.5;
+                emit(W, u.x, 1.6, u.z, 0xef4444, 30, { speed: 9 });
+                addRing(W, u.x, u.z, 0xef4444, 6, 0.7);
+                addFloater(W, u.x, 4.5, u.z, `💀 ${u.hero}`, '#fca5a5');
+            } else {
+                u.doneAt = t + 1.4;
+                emit(W, fx, 1.6, u.z, 0xfde047, 22, { speed: 11 });
+                addRing(W, fx, u.z, HEX[u.side], 6, 0.6);
+                addFloater(W, fx, 4.5, u.z, `⚔ ${u.hero}`, '#fcd34d');
+            }
         }
         if (u.doneAt !== undefined && t >= u.doneAt) u.dyingAt = t;
     }
@@ -595,7 +604,7 @@ function step(W: World, dt: number) {
         if (!u.group.visible) continue;
         u.group.position.set(u.x, 0, u.z);
         const moving = Math.abs(u.tx - u.x) > 0.15;
-        const striking = u.engaged || (!!u.hero && !!u.struck);
+        const striking = u.engaged || (!!u.hero && !!u.struck && !u.fallen);
         u.rig.position.y = moving ? Math.abs(Math.sin(t * 9 + u.seed)) * 0.12 : 0;
         u.sword.rotation.z = striking ? -0.5 - Math.abs(Math.sin(t * 9 + u.seed)) * 1.5 : -0.2;
         u.rig.rotation.z = 0;
@@ -848,7 +857,9 @@ export default function BattleArena3D({ conflict, feed, active, mySide, backHref
                     const fx = (W.frontier - 0.5) * 2 * L;
                     if (e.kind === 'fight' && e.side) {
                         spawnUnit(W, e.side, 1, { born: W.time, snap: false, hero: e.character_name ?? 'Fighter' });
-                    } else {
+                    } else if (e.kind === 'down' && e.side) {
+                        spawnUnit(W, e.side, 1, { born: W.time, snap: false, hero: e.character_name ?? 'Fighter', fallen: true });
+                    } else if (e.kind === 'battle') {
                         for (let lane = 0; lane < 3; lane++) addRing(W, fx, LANE_Z[lane], 0xfde047, 5, 0.7);
                     }
                     if (e.attacker_lost > 0) addFloater(W, fx - 5, 4, -2, `-${e.attacker_lost} 🪖`, '#fca5a5');

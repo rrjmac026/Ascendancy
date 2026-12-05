@@ -12,12 +12,13 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Faction extends Model
 {
-    protected $fillable = ['name', 'slug', 'type', 'description', 'founder_character_id'];
+    protected $fillable = ['name', 'slug', 'type', 'description', 'founder_character_id', 'war_stake'];
 
     protected function casts(): array
     {
         return [
             'type' => FactionType::class,
+            'war_stake' => 'integer',   // inside casts()
         ];
     }
 

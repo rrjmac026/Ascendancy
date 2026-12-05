@@ -1,5 +1,6 @@
 import type { ConflictDetail } from '@/types/game';
 import { card } from './shared';
+import { formatMoney } from '@/lib/format';
 
 export default function Breakdown({ conflict }: { conflict: ConflictDetail }) {
     const s = conflict.summary;
@@ -59,6 +60,25 @@ export default function Breakdown({ conflict }: { conflict: ConflictDetail }) {
                 <p className="mt-3 text-xs text-slate-400">
                     Winner gains {s.influence_gain} influence here. Loser loses up to {s.influence_loss}. Surviving troops went back to their reserves.
                 </p>
+            )}
+            {s.prize && s.prize.plunder > 0 && (
+                <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+                    <p className="font-semibold text-emerald-300">War prize: {formatMoney(s.prize.plunder)} plundered</p>
+                    <dl className="mt-2 space-y-1 font-mono">
+                        <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Faction treasury</dt>
+                            <dd>{formatMoney(s.prize.faction)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Leader</dt>
+                            <dd>{formatMoney(s.prize.leader)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Fighters (by fight points)</dt>
+                            <dd>{formatMoney(s.prize.members)}</dd>
+                        </div>
+                    </dl>
+                </div>
             )}
             {s.top_character && (
                 <p className="mt-1 text-xs text-slate-400">

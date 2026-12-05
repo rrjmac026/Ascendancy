@@ -27,4 +27,7 @@ enum TransactionType: string
     case PropertyPurchase = 'property_purchase';
     case CrimeProceeds = 'crime_proceeds';
     case Bail = 'bail';
+    case WarPlunder = 'war_plunder';
+    case WarReward = 'war_reward';
+    case WarStake = 'war_stake';
 }

@@ -34,7 +34,16 @@ class GameSettings
             'conflict.troop_casualty_rate' => ['label' => 'Casualty rate per tick', 'group' => 'Conflicts', 'type' => 'float', 'min' => 0.01, 'max' => 0.5, 'hint' => '0.06 = 6% per battle tick'],
             'conflict.tick_seconds' => ['label' => 'Battle tick (seconds)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 5, 'max' => 600],
             'conflict.fight_kill_divisor' => ['label' => 'Fight kill divisor', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 100, 'hint' => 'kills = fight points / this'],
-
+            'conflict.hp_base' => ['label' => 'Player war HP (base)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 10000],
+            'conflict.hp_per_endurance' => ['label' => 'Player war HP per endurance', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 1000],
+            'conflict.player_troop_damage' => ['label' => 'Player damage per enemy troop per tick', 'group' => 'Conflicts', 'type' => 'float', 'min' => 0, 'max' => 5, 'hint' => '0.05 = 100 enemy troops deal 5 damage per tick'],
+            'conflict.player_hit_divisor' => ['label' => 'Fight hit damage divisor', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 100, 'hint' => 'damage to an enemy player = fight points / this'],
+            'conflict.plunder_percent' => ['label' => 'War prize: plunder from loser (%)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 100, 'hint' => '% of the loser treasury taken by the winner'],
+            'conflict.plunder_max' => ['label' => 'War prize: max plunder', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units (100 = 1.00 ASD)'],
+            'conflict.prize_faction_percent' => ['label' => 'War prize: faction share (%)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 100, 'hint' => 'kept in the winner treasury'],
+            'conflict.prize_leader_percent' => ['label' => 'War prize: leader share (%)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 100, 'hint' => 'members get the rest'],
+            'conflict.stake_min' => ['label' => 'War stake: minimum', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units'],
+            'conflict.stake_max' => ['label' => 'War stake: maximum', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units'],
             // District income
             'district_income.base' => ['label' => 'Base hourly income', 'group' => 'District income', 'type' => 'int', 'min' => 0, 'max' => 100_000_000, 'hint' => 'minor units per hour'],
             'district_income.per_point' => ['label' => 'Income per influence point', 'group' => 'District income', 'type' => 'int', 'min' => 0, 'max' => 1_000_000, 'hint' => 'minor units'],
@@ -102,6 +111,14 @@ class GameSettings
         abort_if($def === null, 422, 'Unknown setting.');
 
         $typed = $def['type'] === 'int' ? (int) $value : (float) $value;
+
+        $pair = [
+            'conflict.prize_faction_percent' => 'conflict.prize_leader_percent',
+            'conflict.prize_leader_percent' => 'conflict.prize_faction_percent',
+        ];
+        if (isset($pair[$key])) {
+            abort_if($typed + (int) $this->get($pair[$key]) > 100, 422, 'Faction share + leader share cannot go over 100%.');
+        }
 
         GameSetting::query()->updateOrCreate(
             ['key' => $key],

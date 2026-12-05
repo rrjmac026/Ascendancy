@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use App\Models\Conflict\ConflictEvent;
 use App\Services\Core\GameSettings;
 use App\Models\Conflict\DistrictInfluence;
+use App\Models\Economy\Wallet;
 
 /** Declaring a conflict and fighting in it. Resolution lives in ConflictProcessor. */
 class ConflictService
@@ -37,6 +38,35 @@ class ConflictService
     public function declarationCost(): int
     {
         return (int) $this->settings->get('conflict.declaration_cost', 100_000);
+    }
+
+    public function stakeMin(): int
+    {
+        return (int) $this->settings->get('conflict.stake_min', 0);
+    }
+
+    public function stakeMax(): int
+    {
+        return max($this->stakeMin(), (int) $this->settings->get('conflict.stake_max', 5_000_000));
+    }
+
+    /** What an attacker must put up against this faction. Unset = the minimum. */
+    public function stakeFor(Faction $faction): int
+    {
+        return min($this->stakeMax(), max($this->stakeMin(), (int) ($faction->war_stake ?? $this->stakeMin())));
+    }
+
+    public function setWarStake(Character $actor, Faction $faction, int $amount): void
+    {
+        $mine = $this->memberships->activeMembership($actor, $faction->id);
+        if ($mine === null || ($mine->rank?->level ?? 0) < FactionRank::LEADER_LEVEL) {
+            throw new GameRuleException('Only the faction leader can set the war stake.');
+        }
+        if ($amount < $this->stakeMin() || $amount > $this->stakeMax()) {
+            throw new GameRuleException("The stake must be between {$this->stakeMin()} and {$this->stakeMax()} (minor units).");
+        }
+
+        $faction->update(['war_stake' => $amount]);
     }
 
     public function actionEnergyCost(): int
@@ -89,7 +119,11 @@ class ConflictService
                 $holders = DistrictInfluence::where('district_id', $district->id)
                     ->where('points', '>', 0)
                     ->pluck('faction_id');
-                if ($holders->isNotEmpty() && ! $holders->contains($defender->id)) {
+                $defenderHoldsAny = DistrictInfluence::where('faction_id', $defender->id)
+                    ->where('points', '>', 0)
+                    ->exists();
+                // A faction with land must be attacked on its land. A landless faction can be attacked anywhere.
+                if ($holders->isNotEmpty() && ! $holders->contains($defender->id) && $defenderHoldsAny) {
                     throw new GameRuleException("{$defender->name} has no influence in {$district->name}. Pick a district they hold, or an unclaimed one.");
                 }
                 $shieldMinutes = (int) $this->settings->get('conflict.shield_minutes', 30);
@@ -135,10 +169,20 @@ class ConflictService
                     ['attacker_faction_id' => $attacker->id, 'defender_faction_id' => $defender->id, 'district_id' => $district->id],
                 );
 
+                $stake = $this->stakeFor($defender->fresh());
+                if ($stake > 0) {
+                    $wallet = Wallet::whereKey($treasury->id)->lockForUpdate()->firstOrFail();
+                    if ($wallet->available() < $stake) {
+                        throw new GameRuleException('Your treasury cannot cover the war stake of '.number_format($stake / 100, 2).' ASD.');
+                    }
+                    $wallet->increment('reserved', $stake);
+                }
+
                $startsAt = now()->addMinutes((int) $this->settings->get('conflict.prep_minutes', 5));
                 $endsAt = $startsAt->copy()->addMinutes((int) $this->settings->get('conflict.active_minutes', 15));
 
                 $conflict = Conflict::create([
+                    'stake' => $stake,
                     'attacker_faction_id' => $attacker->id,
                     'defender_faction_id' => $defender->id,
                     'district_id' => $district->id,
@@ -196,6 +240,11 @@ class ConflictService
                 throw new GameRuleException('You joined after this conflict was declared, so you cannot fight in it.');
             }
 
+            $row = ConflictContribution::where('conflict_id', $c->id)->where('character_id', $char->id)->lockForUpdate()->first();
+            if ($row !== null && $row->hp !== null && $row->hp <= 0) {
+                throw new GameRuleException('You are knocked out and cannot fight in this war anymore.');
+            }
+
             $this->energy->spend($char, $this->actionEnergyCost());
 
             $stats = $char->stats()->pluck('value', 'key');
@@ -204,7 +253,8 @@ class ConflictService
                 + (int) ($stats['dexterity'] ?? 0)
                 + intdiv((int) ($stats['endurance'] ?? 0), 2);
 
-            $row = ConflictContribution::where('conflict_id', $c->id)->where('character_id', $char->id)->lockForUpdate()->first();
+            $maxHp = $this->maxHpFor($stats);
+
             if ($row === null) {
                 ConflictContribution::create([
                     'conflict_id' => $c->id,
@@ -212,8 +262,14 @@ class ConflictService
                     'character_id' => $char->id,
                     'points' => $points,
                     'actions' => 1,
+                    'hp' => $maxHp,
+                    'max_hp' => $maxHp,
                 ]);
             } else {
+                if ($row->hp === null) {
+                    $row->max_hp = $maxHp;
+                    $row->hp = $maxHp;
+                }
                 $row->points += $points;
                 $row->actions += 1;
                 $row->save();
@@ -230,16 +286,52 @@ class ConflictService
                 $c->decrement($enemyColumn, $kills);
             }
 
-            ConflictEvent::create([
-                'conflict_id' => $c->id,
-                'kind' => 'fight',
-                'side' => $side,
-                'character_id' => $char->id,
-                'attacker_lost' => $side === 'defender' ? $kills : 0,
-                'defender_lost' => $side === 'attacker' ? $kills : 0,
-            ]);
+            $downedId = $this->hitEnemyPlayer($c, $side, $points);
+            if ($downedId !== null) {
+                ConflictEvent::create([
+                    'conflict_id' => $c->id,
+                    'kind' => 'down',
+                    'side' => $side === 'attacker' ? 'defender' : 'attacker', // the victim's side
+                    'character_id' => $downedId,
+                ]);
+            }
 
             return ['points' => $points, 'side' => $side, 'kills' => $kills];
         });
+    }
+        public function maxHpFor($stats): int
+    {
+        return max(1, (int) $this->settings->get('conflict.hp_base', 50)
+            + (int) $this->settings->get('conflict.hp_per_endurance', 5) * (int) ($stats['endurance'] ?? 0));
+    }
+
+    /** Hurts one random enemy fighter. Returns the character id if they were knocked out. */
+    private function hitEnemyPlayer(Conflict $c, string $side, int $points): ?int
+    {
+        $damage = intdiv($points, max(1, (int) $this->settings->get('conflict.player_hit_divisor', 3)));
+        if ($damage <= 0) {
+            return null;
+        }
+
+        $enemyFaction = $side === 'attacker' ? $c->defender_faction_id : $c->attacker_faction_id;
+
+        $target = ConflictContribution::where('conflict_id', $c->id)
+            ->where('faction_id', $enemyFaction)
+            ->where('hp', '>', 0)
+            ->inRandomOrder()
+            ->lockForUpdate()
+            ->first();
+
+        if ($target === null) {
+            return null;
+        }
+
+        $target->hp = max(0, $target->hp - $damage);
+        if ($target->hp === 0) {
+            $target->downed_at = now();
+        }
+        $target->save();
+
+        return $target->hp === 0 ? $target->character_id : null;
     }
 }

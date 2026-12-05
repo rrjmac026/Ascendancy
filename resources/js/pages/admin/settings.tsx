@@ -150,6 +150,22 @@ export default function AdminSettings({ settings }: { settings: Setting[] }) {
                 </Link>
             </div>
 
+            <div className="mb-6 space-y-2">
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                    ⚠️ Changes apply to wars that <b>resolve after you save</b>. Wars already running will use the new values.
+                </div>
+                {(() => {
+                    const f = settings.find((s) => s.key === 'conflict.prize_faction_percent')?.value ?? 0;
+                    const l = settings.find((s) => s.key === 'conflict.prize_leader_percent')?.value ?? 0;
+                    return (
+                        <p className="text-xs text-slate-400">
+                            War prize split: Faction <b className="text-amber-300">{f}%</b> · Leader <b className="text-amber-300">{l}%</b> · Members{' '}
+                            <b className="text-emerald-300">{Math.max(0, 100 - f - l)}%</b> (the rest)
+                        </p>
+                    );
+                })()}
+            </div>
+
             <div className="sticky top-0 z-10 -mx-1 mb-6 grid gap-2 bg-[#07080d]/90 px-1 py-2 backdrop-blur sm:grid-cols-2">
                 <input
                     value={query}

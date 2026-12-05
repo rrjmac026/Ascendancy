@@ -27,6 +27,7 @@ type Props = {
     recent_wars: FactionRecentWar[];
     districts_held: FactionDistrictHeld[];
     reserve: number | null;
+    war_stake: { current: number; min: number; max: number; can_set: boolean } | null;
 };
 
 const LEADER_LEVEL = 100;
@@ -45,6 +46,7 @@ const LOG_TYPE: Record<string, { icon: string; label: string }> = {
     conflict_declaration: { icon: '⚔', label: 'War declaration' },
     troop_recruitment: { icon: '🪖', label: 'Troop recruitment' },
     property_purchase: { icon: '🏗️', label: 'Property purchase' },
+    war_stake: { icon: '🔒', label: 'War stake' },
 };
 
 /** Same faction name = same color as on the town map and the conflicts page. */
@@ -178,7 +180,7 @@ function TreasuryLog({ log }: { log: TreasuryEntry[] }) {
 
 type Tab = 'overview' | 'members' | 'treasury';
 
-export default function FactionShow({ faction, members, applications, treasury, treasury_log, me, in_other_faction, record, recent_wars, districts_held, reserve }: Props) {
+export default function FactionShow({ faction, members, applications, treasury, treasury_log, me, in_other_faction, record, recent_wars, districts_held, reserve, war_stake }: Props) {
     const [tab, setTab] = useState<Tab>('overview');
 
     const isMember = me.status === 'active';
@@ -570,7 +572,22 @@ export default function FactionShow({ faction, members, applications, treasury, 
                                 {me.can_withdraw && <MoneyForm label="Withdraw" action={`/factions/${faction.slug}/withdraw`} />}
                             </div>
                         </div>
-
+                        {war_stake && (
+                            <div className={card}>
+                                <h2 className="text-lg font-semibold">🛡 War stake</h2>
+                                <p className="mt-1 text-sm text-slate-300">
+                                    Attackers must lock <span className="font-mono font-bold text-amber-400">{formatMoney(war_stake.current)}</span> to declare on you.
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                    Allowed: {formatMoney(war_stake.min)} to {formatMoney(war_stake.max)}. If you win, you keep it. If they win, they get it back.
+                                </p>
+                                {war_stake.can_set && (
+                                    <div className="mt-3">
+                                        <MoneyForm label="Set stake" action={`/factions/${faction.slug}/war-stake`} />
+                                    </div>
+                                )}
+                            </div>
+                        )}
                         <TreasuryLog log={treasury_log} />
                     </div>
                 )}

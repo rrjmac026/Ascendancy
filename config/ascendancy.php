@@ -77,6 +77,21 @@ return [
         'troop_casualty_rate' => 0.06,   // share of a side's troops killed per battle tick (randomised 70-130%)
         'tick_seconds' => 10,            // one battle round every 10 seconds, so dots keep dying
         'max_catchup_ticks' => 120,
+
+        // Player HP (per war)
+        'hp_base' => 50,                 // starting HP in a war
+        'hp_per_endurance' => 5,         // extra HP per endurance point
+        'player_troop_damage' => 0.05,   // damage to each enemy player, per enemy troop on the ground, per battle tick
+        'player_hit_divisor' => 3,       // a Fight hit hurts one random enemy player for (fight points / this)
+
+        // War prize (paid when a war resolves). Members get whatever is left after faction + leader.
+        'plunder_percent' => 10,         // % of the loser's treasury the winner takes
+        'plunder_max' => 500_000,        // cap on the plunder, minor units (5,000.00 ASD)
+        'prize_faction_percent' => 50,   // % of the prize kept by the winning faction's treasury
+        'prize_leader_percent' => 10,    // % of the prize paid to the winning faction's leader
+
+        'stake_min' => 0,
+        'stake_max' => 5_000_000,
     ],
 
     'district_income' => [

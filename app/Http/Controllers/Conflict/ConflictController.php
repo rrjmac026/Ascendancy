@@ -79,7 +79,7 @@ class ConflictController extends Controller
         $targets = $mine
             ? Faction::where('id', '!=', $mine->faction_id)->orderBy('name')->get()
                 ->filter(fn (Faction $f) => $f->type->playerCreatable())
-                ->map(fn (Faction $f) => ['slug' => $f->slug, 'name' => $f->name])
+                ->map(fn (Faction $f) => ['slug' => $f->slug, 'name' => $f->name, 'stake' => $service->stakeFor($f)])
                 ->values()
             : [];
 
@@ -170,12 +170,16 @@ class ConflictController extends Controller
             ->orderByDesc('points')
             ->get();
         $own = $contributions->firstWhere('character_id', $character->id);
+        $down = $own !== null && $own->hp !== null && $own->hp <= 0;
 
         return Inertia::render('conflicts/show', [
             'conflict' => $this->detail($conflict),
             'me' => [
                 'side' => $side,
-                'can_fight' => $eligible && $phase === 'active',
+                'can_fight' => $eligible && $phase === 'active' && ! $down,
+                'hp' => $own?->hp,
+                'max_hp' => $own?->max_hp,
+                'down' => $down,
                 'energy_cost' => (int) $settings->get('conflict.action_energy_cost', 10),
                 'points' => (int) ($own?->points ?? 0),
                 'actions' => (int) ($own?->actions ?? 0),

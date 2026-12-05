@@ -146,7 +146,7 @@ export type TroopMarch = {
 
 export type BattleEvent = {
     id: number;
-    kind: 'battle' | 'fight';
+    kind: 'battle' | 'fight' | 'down';
     side: 'attacker' | 'defender' | null;
     attacker_lost: number;
     defender_lost: number;
@@ -289,7 +289,7 @@ export type MarketListing = {
 };
 
 /** Conflicts (Phase 6). */
-export type ConflictFaction = { slug: string; name: string };
+export type ConflictFaction = { slug: string; name: string; stake?: number };
 
 export type ConflictRow = {
     id: number;
@@ -330,6 +330,7 @@ export type ConflictSummary = {
     influence_loss: number;
     top_character: string | null;
     participants: number;
+    prize?: { plunder: number; faction: number; leader: number; members: number }; // minor units; missing on older wars
 };
 
 export type ConflictDetail = {
@@ -349,6 +350,9 @@ export type ConflictMe = {
     energy_cost: number;
     points: number;
     actions: number;
+    hp: number | null;
+    max_hp: number | null;
+    down: boolean;
 };
 
 export type ConflictArmy = {

@@ -22,6 +22,7 @@ use App\Models\Conflict\Conflict;
 use App\Models\Conflict\DistrictInfluence;
 use App\Services\Conflict\ArmyService;
 use App\Services\Conflict\DistrictIncomeService;
+use App\Services\Conflict\ConflictService;
 
 class FactionController extends Controller
 {
@@ -78,7 +79,7 @@ class FactionController extends Controller
         return redirect()->route('factions.show', $faction)->with('status', "{$faction->name} founded.");
     }
 
-    public function show(Request $request, Faction $faction, DistrictIncomeService $income, ArmyService $army): Response
+    public function show(Request $request, Faction $faction, DistrictIncomeService $income, ArmyService $army, ConflictService $conflicts): Response
     {
         $character = $request->user()->character;
         $faction->load('founder:id,name');
@@ -130,6 +131,12 @@ class FactionController extends Controller
                 'description' => $faction->description,
                 'founder_name' => $faction->founder?->name,
             ],
+            'war_stake' => $isActive ? [
+                'current' => $conflicts->stakeFor($faction),
+                'min' => $conflicts->stakeMin(),
+                'max' => $conflicts->stakeMax(),
+                'can_set' => $own->rank?->level >= FactionRank::LEADER_LEVEL,
+            ] : null,
             'members' => $members,
             'record' => $war['record'],
             'recent_wars' => $war['recent'],
@@ -363,5 +370,12 @@ class FactionController extends Controller
             })
             ->filter()
             ->values();
+    }
+    public function setWarStake(Request $request, Faction $faction, ConflictService $service): RedirectResponse
+    {
+        $data = $request->validate(['amount' => ['required', 'integer', 'min:0']]);
+        $service->setWarStake($request->user()->character, $faction, (int) $data['amount']);
+
+        return back()->with('status', 'War stake updated.');
     }
 }
