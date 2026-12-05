@@ -372,12 +372,13 @@ type Props = {
     onProperty?: (l: MapLocation) => void;
     /** districts currently at war; each gets a pulsing red ring */
     conflicts?: ActiveConflict[];
+    onWatch?: (c: ActiveConflict) => void;
 
     hideLegend?: boolean;
     
 };
 
-export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPoint, districts = [], dots, conflicts = [], properties = [], onProperty, hideLegend = false }: Props) {
+export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPoint, districts = [], dots, conflicts = [], properties = [], onProperty, onWatch, hideLegend = false }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
     const [zoom, setZoom] = useState(DEFAULT_ZOOM);
         // Buttons, labels and walkers shrink as you zoom out (and never grow past normal size).
@@ -612,6 +613,15 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                                 <span className="whitespace-nowrap rounded-full bg-slate-950/90 px-2 py-0.5 text-xs font-semibold text-white">
                                     <span className="text-red-300">{c.attacker_name} 🪖{c.attacker_troops}</span>
                                     <span className="mx-1 text-slate-500">vs</span>
+                                    {onWatch && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onWatch(c)}
+                                            className="pointer-events-auto rounded-full border-2 border-amber-300 bg-amber-400 px-3 py-0.5 text-xs font-bold text-slate-950 shadow-lg hover:brightness-110"
+                                        >
+                                            🎥 Watch war
+                                        </button>
+                                    )}
                                     <span className="text-sky-300">🪖{c.defender_troops} {c.defender_name}</span>
                                 </span>
                             </div>

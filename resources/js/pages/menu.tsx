@@ -140,6 +140,7 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                     districts={districts}
                     dots={dots}
                     conflicts={active_conflicts}
+                    onWatch={(c) => go(`/conflicts/${c.id}/battle?scope=all`)}
                     properties={properties}
                     onProperty={(l) => setSelected(l.slug)}
                     hideLegend={clear}
