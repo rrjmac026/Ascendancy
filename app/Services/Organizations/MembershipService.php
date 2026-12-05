@@ -11,6 +11,7 @@ use App\Services\Core\OutboxService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
+
 class MembershipService
 {
     private const OFFICER_LEVEL = 50;
@@ -38,15 +39,22 @@ class MembershipService
         return $membership;
     }
 
-    public function apply(Character $character, Faction $faction): FactionMembership
+    public function apply(Character $character, Faction $faction, ?int $locationId = null): FactionMembership
     {
         try {
-            return DB::transaction(function () use ($character, $faction) {
+            return DB::transaction(function () use ($character, $faction, $locationId) {
                 Character::whereKey($character->id)->lockForUpdate()->firstOrFail();
 
                 if (FactionMembership::where('active_character_id', $character->id)->exists()) {
                     throw new GameRuleException('Leave or cancel your current organization first.');
                 }
+
+                // Only count the building if this faction really owns it.
+                $viaId = $locationId === null ? null : \App\Models\World\Location::query()
+                    ->whereKey($locationId)
+                    ->where('owner_type', $faction->getMorphClass())
+                    ->where('owner_id', $faction->id)
+                    ->value('id');
 
                 $membership = FactionMembership::create([
                     'faction_id' => $faction->id,
@@ -54,6 +62,7 @@ class MembershipService
                     'status' => FactionMembership::PENDING,
                     'active_character_id' => $character->id,
                     'applied_at' => now(),
+                    'applied_via_location_id' => $viaId,
                 ]);
 
                 $this->outbox->record('organization.membership.applied', [

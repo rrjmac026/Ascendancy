@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import HousePicker, { type House } from '@/components/house-picker';
-import GameLayout from '@/layouts/game-layout';
+import OnboardingLayout from '@/layouts/onboarding-layout';
 
 type Props = {
     houses: House[];
@@ -22,7 +22,7 @@ export default function CreateCharacter({ houses }: Props) {
     }
 
     return (
-        <GameLayout title="Create your character">
+        <OnboardingLayout title="Create your character">
             <div className="mx-auto max-w-3xl rounded-xl border border-slate-800 bg-slate-900 p-6">
                 <h1 className="text-xl font-semibold">Create your character</h1>
                 <p className="mt-1 text-sm text-slate-400">
@@ -79,6 +79,6 @@ export default function CreateCharacter({ houses }: Props) {
                     </button>
                 </form>
             </div>
-        </GameLayout>
+        </OnboardingLayout>
     );
 }

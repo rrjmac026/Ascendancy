@@ -197,6 +197,7 @@ export default function Sidebar({ open, onClose }: Props) {
                                         { href: '/admin', label: 'Admin tools', exact: true },
                                         { href: '/admin/settings', label: 'Game settings', exact: false },
                                         { href: '/admin/audit', label: 'Audit log', exact: false },
+                                        { href: '/admin/players', label: 'Players', exact: false },
                                     ].map((item) => {
                                         const active = item.exact ? url === item.href || url.startsWith(`${item.href}?`) : isActive(item.href);
 
@@ -213,7 +214,7 @@ export default function Sidebar({ open, onClose }: Props) {
                                                 }`}
                                             >
                                                 {active && <span className="absolute -left-3 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r bg-amber-400 shadow-[0_0_12px_#fbbf24]" />}
-                                                <NavIcon emoji={item.href === '/admin' ? '🛠️' : item.href === '/admin/audit' ? '📜' : '⚙️'} />
+                                                <NavIcon emoji={item.href === '/admin' ? '🛠️' : item.href === '/admin/audit' ? '📜' : item.href === '/admin/players' ? '👥' : '⚙️'} />
                                                 {item.label}
                                             </Link>
                                         );

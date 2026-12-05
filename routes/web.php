@@ -52,6 +52,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings', [SettingsController::class, 'update'])->name('admin.settings.update');
         Route::post('/settings/reset', [SettingsController::class, 'reset'])->name('admin.settings.reset');
         Route::get('/audit', [AdminController::class, 'audit'])->name('admin.audit');
+        Route::get('/players', [AdminController::class, 'players'])->name('admin.players');
     });
 
     // Everything below needs a character.

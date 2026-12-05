@@ -109,7 +109,7 @@ class FactionController extends Controller
 
         $applications = $canApprove
             ? $faction->memberships()
-                ->with('character:id,name')
+                ->with(['character:id,name', 'viaLocation:id,name'])
                 ->where('status', FactionMembership::PENDING)
                 ->orderBy('applied_at')
                 ->get()
@@ -117,6 +117,7 @@ class FactionController extends Controller
                     'membership_id' => $m->id,
                     'character_name' => $m->character->name,
                     'applied_at' => $m->applied_at?->toIso8601String(),
+                    'via' => $m->viaLocation?->name,
                 ])
                 ->values()
             : [];
@@ -161,7 +162,7 @@ class FactionController extends Controller
 
     public function apply(Request $request, Faction $faction, MembershipService $service): RedirectResponse
     {
-        $service->apply($request->user()->character, $faction);
+        $service->apply($request->user()->character, $faction, $request->integer('location_id') ?: null);
 
         return back()->with('status', "Application sent to {$faction->name}.");
     }

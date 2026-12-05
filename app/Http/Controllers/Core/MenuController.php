@@ -16,6 +16,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use App\Models\Conflict\ConflictEvent;
 use App\Models\Conflict\DistrictInfluence;
+use App\Models\Organizations\Faction;
+use App\Models\Organizations\FactionMembership;
 
 /** The town-map menu. Same props as the dashboard, plus map data. */
 class MenuController extends Controller
@@ -80,11 +82,17 @@ class MenuController extends Controller
             ->groupBy('home_location_id')
             ->pluck('c', 'home_location_id');
 
+        $memberCounts = FactionMembership::query()
+            ->where('status', FactionMembership::ACTIVE)
+            ->selectRaw('faction_id, count(*) as c')
+            ->groupBy('faction_id')
+            ->pluck('c', 'faction_id');
+
         $locations = Location::query()
             ->whereHas('district', fn ($q) => $q->where('city_id', $cityId))
             ->with(['district:id,slug', 'owner'])
             ->get()
-            ->map(function (Location $l) use ($character, $residentCounts) {
+            ->map(function (Location $l) use ($character, $residentCounts, $memberCounts) {
                 $owner = $l->owner;
                 $isMyHome = $character->home_location_id === $l->id;
                 $residents = (int) ($residentCounts[$l->id] ?? 0);
@@ -101,6 +109,8 @@ class MenuController extends Controller
                     'residents' => $residents,
                     'owner_name' => $owner?->name,
                     'owner_kind' => $owner === null ? null : ($owner instanceof \App\Models\Organizations\Faction ? 'faction' : 'player'),
+                    'faction_slug' => $owner instanceof Faction ? $owner->slug : null,
+                    'faction_members' => $owner instanceof Faction ? (int) ($memberCounts[$owner->id] ?? 0) : null,
                     'purpose' => $l->purpose,
                     'is_mine' => $owner instanceof \App\Models\Life\Character && $owner->id === $character->id,
                     'is_my_home' => $isMyHome,

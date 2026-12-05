@@ -358,7 +358,7 @@ const hueOf = (s: string) => {
 };
 
 /** One place that decides a faction's map color. Swap in the customized color later. */
-const factionColor = (name: string, custom?: string | null) => custom ?? `hsl(${hueOf(name)} 80% 58%)`;
+export const factionColor = (name: string, custom?: string | null) => custom ?? `hsl(${hueOf(name)} 80% 58%)`;
 
 // Zoom 1 = one tile fills the screen. 1/GRID shows the whole world at once.
 const MIN_ZOOM = 0.34;

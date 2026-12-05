@@ -125,6 +125,8 @@ export type MapLocation = {
     is_my_home?: boolean;
     others_live_here?: boolean;
     residents?: number;
+    faction_slug?: string | null;
+    faction_members?: number | null;
     map_x: number | null;
     map_y: number | null;
 };
@@ -212,6 +214,7 @@ export type FactionApplication = {
     membership_id: number;
     character_name: string;
     applied_at: string | null;
+    via?: string | null;
 };
 
 export type FactionMe = {

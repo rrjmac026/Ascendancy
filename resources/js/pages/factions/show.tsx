@@ -463,7 +463,10 @@ export default function FactionShow({ faction, members, applications, treasury, 
                                         <li key={a.membership_id} className="flex items-center justify-between gap-3 text-sm">
                                             <span className="flex items-center gap-3">
                                                 <Avatar name={a.character_name} color="#94a3b8" />
-                                                {a.character_name}
+                                                <span>
+                                                    {a.character_name}
+                                                    {a.via && <span className="ml-2 text-xs text-slate-400">🏗️ via {a.via}</span>}
+                                                </span>
                                             </span>
                                             <span className="flex gap-2">
                                                 <button

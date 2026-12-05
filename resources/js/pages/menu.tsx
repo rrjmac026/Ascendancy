@@ -261,7 +261,16 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                         </div>
                     </div>
                 )}
-                {selectedLoc && <PropertyModal location={selectedLoc} me={property_me} onClose={() => setSelected(null)} />}
+               {selectedLoc && (
+                    <PropertyModal
+                        location={selectedLoc}
+                        me={property_me}
+                        district={districts.find((d) => d.slug === selectedLoc.district_slug)}
+                        war={active_conflicts.find((c) => c.district_slug === selectedLoc.district_slug)}
+                        onWatch={(c) => go(`/conflicts/${c.id}/battle?scope=all`)}
+                        onClose={() => setSelected(null)}
+                    />
+                )}
                 {/* scene change fade */}
                 <div className={`pointer-events-none absolute inset-0 z-50 bg-black transition-opacity duration-300 ${leaving ? 'opacity-100' : 'opacity-0'}`} />
             </div>

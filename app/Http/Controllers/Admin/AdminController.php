@@ -82,4 +82,38 @@ class AdminController extends Controller
             'next' => $page->nextPageUrl(),
         ]);
     }
+
+    public function players(Request $request): Response
+    {
+        $search = trim((string) $request->query('search', ''));
+
+        $page = User::with(['character' => fn ($q) => $q->with(['district:id,name', 'home:id,name'])])
+            ->when($search !== '', fn ($q) => $q
+                ->where('email', 'like', "%{$search}%")
+                ->orWhere('name', 'like', "%{$search}%")
+                ->orWhereHas('character', fn ($c) => $c->where('name', 'like', "%{$search}%")))
+            ->latest('id')
+            ->simplePaginate(25)
+            ->withQueryString();
+
+        return Inertia::render('admin/players', [
+            'players' => $page->getCollection()->map(fn (User $u) => [
+                'id' => $u->id,
+                'email' => $u->email,
+                'is_admin' => (bool) $u->is_admin,
+                'joined_at' => $u->created_at?->toIso8601String(),
+                'character' => $u->character ? [
+                    'name' => $u->character->name,
+                    'status' => $u->character->status->value,
+                    'energy' => $u->character->energy,
+                    'district' => $u->character->district?->name,
+                    'home' => $u->character->home?->name,
+                ] : null,
+            ])->values(),
+            'total' => User::count(),
+            'search' => $search,
+            'prev' => $page->previousPageUrl(),
+            'next' => $page->nextPageUrl(),
+        ]);
+    }
 }
