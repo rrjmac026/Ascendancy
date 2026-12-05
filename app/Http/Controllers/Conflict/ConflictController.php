@@ -172,26 +172,7 @@ class ConflictController extends Controller
         $own = $contributions->firstWhere('character_id', $character->id);
 
         return Inertia::render('conflicts/show', [
-            'conflict' => [
-                'id' => $conflict->id,
-                'district' => $conflict->district->name,
-                'phase' => $phase,
-                'seconds_left' => $conflict->secondsLeft(),
-                'attacker' => [
-                    'slug' => $conflict->attacker->slug,
-                    'name' => $conflict->attacker->name,
-                    'score' => $conflict->attacker_score,
-                    'troops' => $conflict->attacker_troops,
-                ],
-                'defender' => [
-                    'slug' => $conflict->defender->slug,
-                    'name' => $conflict->defender->name,
-                    'score' => $conflict->defender_score,
-                    'troops' => $conflict->defender_troops,
-                ],
-                'winner_name' => $conflict->winner?->name,
-                'summary' => $conflict->summary,
-            ],
+            'conflict' => $this->detail($conflict),
             'me' => [
                 'side' => $side,
                 'can_fight' => $eligible && $phase === 'active',
@@ -207,21 +188,7 @@ class ConflictController extends Controller
                 'actions' => $c->actions,
                 'is_me' => $c->character_id === $character->id,
             ])->values(),
-            'feed' => ConflictEvent::with('character:id,name')
-                ->where('conflict_id', $conflict->id)
-                ->orderByDesc('id')
-                ->limit(15)
-                ->get()
-                ->map(fn (ConflictEvent $e) => [
-                    'id' => $e->id,
-                    'kind' => $e->kind,
-                    'side' => $e->side,
-                    'attacker_lost' => $e->attacker_lost,
-                    'defender_lost' => $e->defender_lost,
-                    'character_name' => $e->character?->name,
-                    'created_at' => $e->created_at?->toIso8601String(),
-                ])
-                ->values(),
+            'feed' => $this->feed($conflict)
         ]);
     }
 
@@ -235,6 +202,77 @@ class ConflictController extends Controller
         }
 
         return back()->with('status', $msg);
+    }
+
+        public function battle(Request $request, Conflict $conflict, ConflictProcessor $processor): Response
+    {
+        if ($conflict->status !== ConflictStatus::Resolved) {
+            $processor->process($conflict->id);
+            $conflict->refresh();
+        }
+
+        $conflict->load(['attacker:id,name,slug', 'defender:id,name,slug', 'district:id,name', 'winner:id,name']);
+
+        $membership = FactionMembership::where('character_id', $request->user()->character->id)
+            ->where('status', FactionMembership::ACTIVE)
+            ->first();
+
+        $side = match ($membership?->faction_id) {
+            $conflict->attacker_faction_id => 'attacker',
+            $conflict->defender_faction_id => 'defender',
+            default => null,
+        };
+
+        return Inertia::render('conflicts/battle', [
+            'conflict' => $this->detail($conflict),
+            'feed' => $this->feed($conflict),
+            'my_side' => $side,
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function detail(Conflict $conflict): array
+    {
+        return [
+            'id' => $conflict->id,
+            'district' => $conflict->district->name,
+            'phase' => $conflict->phase(),
+            'seconds_left' => $conflict->secondsLeft(),
+            'attacker' => [
+                'slug' => $conflict->attacker->slug,
+                'name' => $conflict->attacker->name,
+                'score' => $conflict->attacker_score,
+                'troops' => $conflict->attacker_troops,
+            ],
+            'defender' => [
+                'slug' => $conflict->defender->slug,
+                'name' => $conflict->defender->name,
+                'score' => $conflict->defender_score,
+                'troops' => $conflict->defender_troops,
+            ],
+            'winner_name' => $conflict->winner?->name,
+            'summary' => $conflict->summary,
+        ];
+    }
+
+    /** @return \Illuminate\Support\Collection<int, array<string, mixed>> */
+    private function feed(Conflict $conflict)
+    {
+        return ConflictEvent::with('character:id,name')
+            ->where('conflict_id', $conflict->id)
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get()
+            ->map(fn (ConflictEvent $e) => [
+                'id' => $e->id,
+                'kind' => $e->kind,
+                'side' => $e->side,
+                'attacker_lost' => $e->attacker_lost,
+                'defender_lost' => $e->defender_lost,
+                'character_name' => $e->character?->name,
+                'created_at' => $e->created_at?->toIso8601String(),
+            ])
+            ->values();
     }
 
     /** @return array<string, mixed> */

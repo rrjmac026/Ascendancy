@@ -181,6 +181,7 @@ Route::middleware('auth')->group(function () {
             ->middleware('throttle:5,1')
             ->name('conflicts.store');
         Route::get('/conflicts/{conflict}', [ConflictController::class, 'show'])->name('conflicts.show');
+        Route::get('/conflicts/{conflict}/battle', [ConflictController::class, 'battle'])->name('conflicts.battle');
         Route::post('/conflicts/{conflict}/fight', [ConflictController::class, 'fight'])
             ->middleware('throttle:30,1')
             ->name('conflicts.fight');

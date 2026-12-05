@@ -1,12 +1,12 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import ArmyCard from '@/components/conflict/army-card';
-import BattleArena from '@/components/battle-arena';
 import Breakdown from '@/components/conflict/breakdown';
 import FeedCard from '@/components/conflict/feed-card';
 import { card, formatLeft } from '@/components/conflict/shared';
 import ScopedLayout from '@/layouts/scoped-layout';
 import type { ConflictArmy, ConflictContributor, ConflictDetail, ConflictFeedItem, ConflictMe } from '@/types/game';
+
 
 type Props = {
     conflict: ConflictDetail;
@@ -26,7 +26,6 @@ const PHASE: Record<ConflictDetail['phase'], string> = {
 export default function ConflictShow({ conflict, me, army, contributors, feed }: Props) {
     const [left, setLeft] = useState(conflict.seconds_left);
     const [busy, setBusy] = useState(false);
-    const [punch, setPunch] = useState(0);
     const done = conflict.phase === 'resolved';
     const scope = usePage().url.includes('scope=all') ? 'all' : 'mine';
 
@@ -60,10 +59,7 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
     function fight() {
         router.post(`/conflicts/${conflict.id}/fight`, {}, {
             preserveScroll: true,
-            onStart: () => {
-                setBusy(true);
-                setPunch((n) => n + 1);
-            },
+            onStart: () => setBusy(true),
             onFinish: () => setBusy(false),
         });
     }
@@ -112,7 +108,18 @@ export default function ConflictShow({ conflict, me, army, contributors, feed }:
                     </div>
                 </div>
 
-                <BattleArena conflict={conflict} feed={feed} active={conflict.phase === 'active'} mySide={me.side} punch={punch} />
+                <div className={card}>
+                    <h2 className="text-lg font-semibold">Battlefield</h2>
+                    <p className="mt-1 text-sm text-slate-400">
+                        {done ? 'Replay how it ended.' : conflict.phase === 'active' ? 'The fight is on right now.' : 'Watch the armies gather.'}
+                    </p>
+                    <Link
+                        href={`/conflicts/${conflict.id}/battle${scope === 'all' ? '?scope=all' : ''}`}
+                        className="mt-3 inline-block rounded-md bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110"
+                    >
+                        🎥 Watch battle
+                    </Link>
+                </div>
 
                 {!done && (
                     <div className={card}>
