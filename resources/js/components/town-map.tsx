@@ -341,11 +341,15 @@ function BattleFx({ conflicts, districts }: { conflicts: ActiveConflict[]; distr
 }
 
 /** Same faction name always gets the same color. */
+/** Same faction name always gets the same color. */
 const hueOf = (s: string) => {
     let h = 0;
     for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360;
     return h;
 };
+
+/** One place that decides a faction's map color. Swap in the customized color later. */
+const factionColor = (name: string, custom?: string | null) => custom ?? `hsl(${hueOf(name)} 80% 58%)`;
 
 // Zoom 1 = one tile fills the screen. 1/GRID shows the whole world at once.
 const MIN_ZOOM = 0.34;
@@ -476,23 +480,24 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                                 !conflicts.some((c) => c.district_slug === d.slug),
                         )
                         .map((d) => {
-                            const color = d.controller ? `hsl(${hueOf(d.controller.name)} 70% 55%)` : '#94a3b8';
+                            const color = d.controller ? factionColor(d.controller.name) : '#94a3b8';
                             return (
                                 <div
                                     key={`ctl-${d.slug}`}
-                                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed"
+                                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
                                     style={{
                                         left: pct(d.map_x!),
                                         top: pct(d.map_y!),
                                         width: pct((d.map_radius ?? 8) * 2),
                                         aspectRatio: '1',
-                                        borderColor: color,
-                                        backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)`,
+                                        border: `3px ${d.controller ? 'solid' : 'dashed'} ${color}`,
+                                        background: `radial-gradient(circle, color-mix(in srgb, ${color} 8%, transparent) 0%, color-mix(in srgb, ${color} 34%, transparent) 100%)`,
+                                        boxShadow: `0 0 0 2px rgba(2,6,23,0.6), 0 0 22px 2px color-mix(in srgb, ${color} 70%, transparent), inset 0 0 26px color-mix(in srgb, ${color} 55%, transparent)`,
                                     }}
                                 >
                                     <span
-                                        className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/85 px-2 py-0.5 text-xs font-semibold"
-                                        style={{ color }}
+                                        className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-2 bg-slate-950/95 px-2.5 py-0.5 text-xs font-bold shadow-lg"
+                                        style={{ color, borderColor: color }}
                                     >
                                         {d.controller ? `🏴 ${d.controller.name}` : '⚔ Contested'}
                                     </span>
@@ -558,7 +563,7 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                                 : l.is_mine
                                   ? '#fbbf24'
                                   : l.owner_kind === 'faction'
-                                    ? `hsl(${hueOf(l.owner_name!)} 70% 55%)`
+                                    ? factionColor(l.owner_name!)
                                     : '#94a3b8';
                             const alwaysLabel = taken && l.type !== 'home' && uiScale >= 0.6;
                             return (
