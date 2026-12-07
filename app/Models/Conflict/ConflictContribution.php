@@ -9,15 +9,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ConflictContribution extends Model
 {
-   protected $fillable = ['conflict_id', 'faction_id', 'character_id', 'points', 'joined_at', 'in_roster'];
+    protected $fillable = ['conflict_id', 'faction_id', 'character_id', 'points', 'joined_at', 'in_roster'];
+
     protected function casts(): array
     {
         return [
             'points' => 'integer',
-            'actions' => 'integer',
-            'hp' => 'integer',
-            'max_hp' => 'integer',
-            'downed_at' => 'datetime',
             'joined_at' => 'datetime',
             'in_roster' => 'boolean',
         ];

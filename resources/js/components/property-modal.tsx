@@ -6,8 +6,6 @@ import { propertyIcon } from '@/lib/property';
 import type { ActiveConflict, MapDistrict, MapLocation, PropertyMe } from '@/types/game';
 import { factionColor } from '@/components/town-map';
 
-
-
 type Props = {
     location: MapLocation;
     me: PropertyMe;
@@ -18,6 +16,18 @@ type Props = {
 };
 
 const pretty = (s: string) => s.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function Tile({ icon, value, label, color }: { icon: string; value: string | number; label: string; color?: string }) {
+    return (
+        <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-center">
+            <p className="text-base">{icon}</p>
+            <p className="truncate text-sm font-bold" style={color ? { color } : undefined}>
+                {value}
+            </p>
+            <p className="truncate text-[10px] uppercase tracking-wide text-slate-500">{label}</p>
+        </div>
+    );
+}
 
 export default function PropertyModal({ location: l, me, district, war, onWatch, onClose }: Props) {
     const [busy, setBusy] = useState(false);
@@ -37,11 +47,15 @@ export default function PropertyModal({ location: l, me, district, war, onWatch,
 
     function apply() {
         setBusy(true);
-        router.post(`/factions/${l.faction_slug}/apply`, { location_id: l.id }, {
-            preserveScroll: true,
-            onSuccess: onClose,
-            onFinish: () => setBusy(false),
-        });
+        router.post(
+            `/factions/${l.faction_slug}/apply`,
+            { location_id: l.id },
+            {
+                preserveScroll: true,
+                onSuccess: onClose,
+                onFinish: () => setBusy(false),
+            },
+        );
     }
 
     const occupied = isHome && !taken && !!l.others_live_here;
@@ -123,7 +137,10 @@ export default function PropertyModal({ location: l, me, district, war, onWatch,
                 {taken ? (
                     <div className="mt-3 space-y-3">
                         <p className="text-sm text-slate-300">
-                            {l.owner_kind === 'faction' ? '🏴' : '👤'} Owned by <span className="font-semibold" style={color ? { color } : undefined}>{l.owner_name}</span>
+                            {l.owner_kind === 'faction' ? '🏴' : '👤'} Owned by{' '}
+                            <span className="font-semibold" style={color ? { color } : undefined}>
+                                {l.owner_name}
+                            </span>
                             {l.purpose === 'hq' ? ' · Headquarters' : l.purpose === 'home' ? ' · Home' : l.purpose === 'business' ? ' · Business site' : ''}
                             {l.is_mine && <span className="ml-2 text-amber-400">(yours)</span>}
                         </p>
@@ -223,13 +240,4 @@ export default function PropertyModal({ location: l, me, district, war, onWatch,
             </div>
         </div>
     );
-    function Tile({ icon, value, label, color }: { icon: string; value: string | number; label: string; color?: string }) {
-    return (
-        <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-center">
-            <p className="text-base">{icon}</p>
-            <p className="truncate text-sm font-bold" style={color ? { color } : undefined}>{value}</p>
-            <p className="truncate text-[10px] uppercase tracking-wide text-slate-500">{label}</p>
-        </div>
-    );
-}
 }

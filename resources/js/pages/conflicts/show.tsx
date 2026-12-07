@@ -23,6 +23,7 @@ const PHASE: Record<ConflictDetail['phase'], string> = {
 export default function ConflictShow({ conflict, roster, odds, contributors }: Props) {
     const [left, setLeft] = useState(conflict.seconds_left);
     const done = conflict.phase === 'resolved';
+    const preparing = conflict.phase === 'preparation';
     const scope = usePage().url.includes('scope=all') ? 'all' : 'mine';
     const s = conflict.summary;
 
@@ -36,11 +37,18 @@ export default function ConflictShow({ conflict, roster, odds, contributors }: P
         return () => clearInterval(id);
     }, [done]);
 
+    // Poll only what exists for the current phase, slower while signing up, and never in a hidden tab.
     useEffect(() => {
         if (done) return;
-        const id = setInterval(() => router.reload({ only: ['conflict', 'roster', 'odds', 'contributors'] }), 5000);
+
+        const only = preparing ? ['conflict', 'roster'] : ['conflict', 'roster', 'odds', 'contributors'];
+        const tick = () => {
+            if (document.visibilityState === 'visible') router.reload({ only });
+        };
+
+        const id = setInterval(tick, preparing ? 8000 : 5000);
         return () => clearInterval(id);
-    }, [done]);
+    }, [done, preparing]);
 
     const aPct = odds ? Math.round(odds.attacker) : 50;
 
@@ -86,7 +94,7 @@ export default function ConflictShow({ conflict, roster, odds, contributors }: P
                                 </>
                             ) : (
                                 <p className="text-sm text-slate-500">
-                                    {conflict.phase === 'preparation' ? 'Odds are revealed when the war starts and rosters are locked.' : 'Nobody is on the field.'}
+                                    {preparing ? 'Odds are revealed when the war starts and rosters are locked.' : 'Nobody is on the field.'}
                                 </p>
                             )}
                         </div>

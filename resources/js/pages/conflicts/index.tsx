@@ -16,6 +16,8 @@ type Props = {
     declare_cost: number;
 };
 
+type MyResult = 'win' | 'loss' | 'stalemate';
+
 const card = 'rounded-2xl border border-white/10 bg-slate-900/80 p-5';
 const field = 'mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-amber-400';
 
@@ -32,6 +34,28 @@ const PHASE_STYLE: Record<ConflictRow['phase'], string> = {
     ending: 'bg-slate-500/15 text-slate-300 ring-slate-500/30',
     resolved: 'bg-slate-700/30 text-slate-400 ring-slate-600/30',
 };
+
+const RESULT_LABEL: Record<MyResult, string> = {
+    win: '🏆 WIN',
+    loss: '💀 LOSS',
+    stalemate: '⚖ STALEMATE',
+};
+
+const RESULT_STYLE: Record<MyResult, string> = {
+    win: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40',
+    loss: 'bg-red-500/15 text-red-300 ring-red-500/40',
+    stalemate: 'bg-slate-500/15 text-slate-300 ring-slate-500/30',
+};
+
+/** Result of a finished war from my faction's point of view. Null if it's not resolved or my faction wasn't in it. */
+function resultFor(c: ConflictRow, myFaction: Props['my_faction']): MyResult | null {
+    if (!myFaction || c.phase !== 'resolved') return null;
+    const involved = c.attacker.slug === myFaction.slug || c.defender.slug === myFaction.slug;
+    if (!involved) return null;
+    if (c.winner_name === null) return 'stalemate';
+
+    return c.winner_name === myFaction.name ? 'win' : 'loss';
+}
 
 /** Same faction name = same color as on the town map. */
 const hueOf = (s: string) => {
@@ -57,7 +81,7 @@ function Stat({ icon, value, label }: { icon: string; value: string | number; la
     );
 }
 
-function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
+function ConflictCard({ c, scope, result }: { c: ConflictRow; scope: 'mine' | 'all'; result: MyResult | null }) {
     const done = c.phase === 'resolved';
     const live = c.phase === 'active';
 
@@ -71,11 +95,18 @@ function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
             >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-300">📍 {c.district}</span>
-                    <span className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ${PHASE_STYLE[c.phase]}`}>
-                        {live && <span className="size-1.5 animate-pulse rounded-full bg-red-400" />}
-                        {PHASE_LABEL[c.phase]}
-                        {!done && c.seconds_left > 0 && <span className="font-mono">· {formatLeft(c.seconds_left)}</span>}
-                    </span>
+                    <div className="flex items-center gap-2">
+                        {result && (
+                            <span className={`rounded-full px-3 py-1 text-xs font-bold tracking-wide ring-1 ${RESULT_STYLE[result]}`}>
+                                {RESULT_LABEL[result]}
+                            </span>
+                        )}
+                        <span className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ${PHASE_STYLE[c.phase]}`}>
+                            {live && <span className="size-1.5 animate-pulse rounded-full bg-red-400" />}
+                            {PHASE_LABEL[c.phase]}
+                            {!done && c.seconds_left > 0 && <span className="font-mono">· {formatLeft(c.seconds_left)}</span>}
+                        </span>
+                    </div>
                 </div>
 
                 <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
@@ -206,7 +237,6 @@ function DeclareForm({ targets, districts, cost }: { targets: ConflictFaction[];
                 </p>
             )}
         </form>
-        
     );
 }
 
@@ -217,6 +247,14 @@ export default function ConflictsIndex({ scope, open, recent, districts, targets
 
     const held = districts.filter((d) => d.leaders.length > 0).length;
     const payout = districts.reduce((sum, d) => sum + (d.pays?.amount ?? 0), 0);
+
+    const results = recent.map((c) => resultFor(c, my_faction));
+    const tally = {
+        win: results.filter((r) => r === 'win').length,
+        loss: results.filter((r) => r === 'loss').length,
+        stalemate: results.filter((r) => r === 'stalemate').length,
+    };
+    const hasTally = tally.win + tally.loss + tally.stalemate > 0;
 
     const tabs: { id: Tab; label: string; count?: number }[] = [
         { id: 'open', label: '⚔ Open wars', count: open.length },
@@ -284,7 +322,7 @@ export default function ConflictsIndex({ scope, open, recent, districts, targets
                     ) : (
                         <ul className="space-y-3">
                             {open.map((c) => (
-                                <ConflictCard key={c.id} c={c} scope={scope} />
+                                <ConflictCard key={c.id} c={c} scope={scope} result={null} />
                             ))}
                         </ul>
                     ))}
@@ -304,11 +342,29 @@ export default function ConflictsIndex({ scope, open, recent, districts, targets
                             <p className="mt-2 text-sm text-slate-400">No finished conflicts yet.</p>
                         </div>
                     ) : (
-                        <ul className="space-y-3">
-                            {recent.map((c) => (
-                                <ConflictCard key={c.id} c={c} scope={scope} />
-                            ))}
-                        </ul>
+                        <>
+                            {hasTally && (
+                                <div className="grid grid-cols-3 gap-3">
+                                    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center">
+                                        <p className="font-mono text-2xl font-bold text-emerald-300">{tally.win}</p>
+                                        <p className="text-xs text-slate-400">Wins</p>
+                                    </div>
+                                    <div className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-center">
+                                        <p className="font-mono text-2xl font-bold text-red-300">{tally.loss}</p>
+                                        <p className="text-xs text-slate-400">Losses</p>
+                                    </div>
+                                    <div className="rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-3 text-center">
+                                        <p className="font-mono text-2xl font-bold text-slate-300">{tally.stalemate}</p>
+                                        <p className="text-xs text-slate-400">Stalemates</p>
+                                    </div>
+                                </div>
+                            )}
+                            <ul className="space-y-3">
+                                {recent.map((c, i) => (
+                                    <ConflictCard key={c.id} c={c} scope={scope} result={results[i]} />
+                                ))}
+                            </ul>
+                        </>
                     ))}
             </div>
         </ScopedLayout>

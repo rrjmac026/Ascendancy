@@ -25,7 +25,11 @@ class WarRosterService
     /** Stat-based war power. Snapshotted into conflict_contributions.points when the war starts. */
     public function power(Character $character): int
     {
-        $stats = $character->stats()->pluck('value', 'key');
+        // Use the eager-loaded stats when we have them, so loops don't run a query per character.
+        $stats = $character->relationLoaded('stats')
+            ? $character->stats->pluck('value', 'key')
+            : $character->stats()->pluck('value', 'key');
+
         $power = 0;
         foreach ((array) config('ascendancy.conflict.power_weights', []) as $stat => $weight) {
             $power += (int) $weight * (int) ($stats[$stat] ?? 0);
@@ -53,30 +57,40 @@ class WarRosterService
     /** Sign up for a war during preparation. Joining puts you in the roster. */
     public function join(Character $actor, Conflict $conflict): void
     {
-        DB::transaction(function () use ($actor, $conflict) {
-            $c = $this->openForSignup($conflict);
-            $m = $this->membership($actor, $c);
+        // Everything that doesn't need the lock happens first, so the lock is held as briefly as possible.
+        $this->assertSignupOpen($conflict);
+        $m = $this->membership($actor, $conflict);
 
-            if ($m->joined_at !== null && $m->joined_at->greaterThan($c->created_at)) {
-                throw new GameRuleException('You joined after this war was declared, so you cannot fight in it.');
-            }
+        if ($m->joined_at !== null && $m->joined_at->greaterThan($conflict->created_at)) {
+            throw new GameRuleException('You joined after this war was declared, so you cannot fight in it.');
+        }
 
-            $row = ConflictContribution::where('conflict_id', $c->id)->where('character_id', $actor->id)->lockForUpdate()->first();
+        $max = $this->rosterMax();
+
+        DB::transaction(function () use ($actor, $conflict, $m, $max) {
+            // Every roster write takes this lock first, so the checks below can't race each other.
+            $this->lockOpenConflict($conflict->id);
+
+            $row = ConflictContribution::where('conflict_id', $conflict->id)
+                ->where('character_id', $actor->id)
+                ->first(['id', 'in_roster']);
             if ($row !== null) {
                 throw new GameRuleException($row->in_roster ? 'You are already on the roster.' : 'Your leader benched you for this war.');
             }
 
-            $count = ConflictContribution::where('conflict_id', $c->id)->where('faction_id', $m->faction_id)->where('in_roster', true)->count();
-            if ($count >= $this->rosterMax()) {
+            $count = ConflictContribution::where('conflict_id', $conflict->id)
+                ->where('faction_id', $m->faction_id)
+                ->where('in_roster', true)
+                ->count();
+            if ($count >= $max) {
                 throw new GameRuleException('The roster is full.');
             }
 
             ConflictContribution::create([
-                'conflict_id' => $c->id,
+                'conflict_id' => $conflict->id,
                 'faction_id' => $m->faction_id,
                 'character_id' => $actor->id,
                 'points' => 0,
-                'actions' => 0,
                 'in_roster' => true,
                 'joined_at' => now(),
             ]);
@@ -86,9 +100,12 @@ class WarRosterService
     /** Take yourself off the roster (only while preparing, and only if the leader did not bench you). */
     public function withdraw(Character $actor, Conflict $conflict): void
     {
+        $this->assertSignupOpen($conflict);
+
         DB::transaction(function () use ($actor, $conflict) {
-            $c = $this->openForSignup($conflict);
-            ConflictContribution::where('conflict_id', $c->id)
+            $this->lockOpenConflict($conflict->id);
+
+            ConflictContribution::where('conflict_id', $conflict->id)
                 ->where('character_id', $actor->id)
                 ->where('in_roster', true)
                 ->delete();
@@ -98,26 +115,32 @@ class WarRosterService
     /** Leader benches a member (or puts them back). */
     public function setBench(Character $actor, Conflict $conflict, int $characterId, bool $benched): void
     {
-        DB::transaction(function () use ($actor, $conflict, $characterId, $benched) {
-            $c = $this->openForSignup($conflict);
-            $m = $this->membership($actor, $c);
+        $this->assertSignupOpen($conflict);
+        $m = $this->membership($actor, $conflict);
 
-            if (($m->rank?->level ?? 0) < FactionRank::LEADER_LEVEL) {
-                throw new GameRuleException('Only the faction leader can manage the roster.');
-            }
+        if (($m->rank?->level ?? 0) < FactionRank::LEADER_LEVEL) {
+            throw new GameRuleException('Only the faction leader can manage the roster.');
+        }
 
-            $row = ConflictContribution::where('conflict_id', $c->id)
+        $max = $this->rosterMax();
+
+        DB::transaction(function () use ($conflict, $m, $characterId, $benched, $max) {
+            $this->lockOpenConflict($conflict->id);
+
+            $row = ConflictContribution::where('conflict_id', $conflict->id)
                 ->where('faction_id', $m->faction_id)
                 ->where('character_id', $characterId)
-                ->lockForUpdate()
                 ->first();
             if ($row === null) {
                 throw new GameRuleException('That member has not signed up.');
             }
 
-            if (! $benched) {
-                $count = ConflictContribution::where('conflict_id', $c->id)->where('faction_id', $m->faction_id)->where('in_roster', true)->count();
-                if ($count >= $this->rosterMax()) {
+            if (! $benched && ! $row->in_roster) {
+                $count = ConflictContribution::where('conflict_id', $conflict->id)
+                    ->where('faction_id', $m->faction_id)
+                    ->where('in_roster', true)
+                    ->count();
+                if ($count >= $max) {
                     throw new GameRuleException('The roster is full.');
                 }
             }
@@ -150,7 +173,8 @@ class WarRosterService
 
         $isLeader = ($m->rank?->level ?? 0) >= FactionRank::LEADER_LEVEL;
         $eligible = $m->joined_at === null || ! $m->joined_at->greaterThan($conflict->created_at);
-        $open = $conflict->phase() === 'preparation';
+        $phase = $conflict->phase();
+        $open = $phase === 'preparation';
 
         $rows = ConflictContribution::where('conflict_id', $conflict->id)
             ->where('faction_id', $m->faction_id)
@@ -158,18 +182,20 @@ class WarRosterService
             ->keyBy('character_id');
         $mine = $rows->get($actor->id);
 
-                $inactiveAfter = max(1, (int) $this->settings->get('conflict.inactive_after_minutes', 60));
-
         $members = null;
         $total = 0;
         if ($isLeader) {
-            $members = FactionMembership::with('character')
+            $inactiveAfter = max(1, (int) $this->settings->get('conflict.inactive_after_minutes', 60));
+            $cutoff = now()->subMinutes($inactiveAfter);
+
+            // Eager-load stats so power() doesn't query once per member.
+            $members = FactionMembership::with('character.stats')
                 ->where('faction_id', $m->faction_id)
                 ->where('status', FactionMembership::ACTIVE)
                 ->get()
-                ->map(function (FactionMembership $fm) use ($rows, $conflict, $inactiveAfter) {
+                ->map(function (FactionMembership $fm) use ($rows, $conflict, $open, $cutoff) {
                     $row = $rows->get($fm->character_id);
-                    $power = $row !== null && $conflict->phase() !== 'preparation' ? (int) $row->points : $this->power($fm->character);
+                    $power = $row !== null && ! $open ? (int) $row->points : $this->power($fm->character);
                     $seen = $fm->character->last_seen_at;
 
                     return [
@@ -179,7 +205,7 @@ class WarRosterService
                         'power' => $power,
                         'eligible' => $fm->joined_at === null || ! $fm->joined_at->greaterThan($conflict->created_at),
                         'last_seen_at' => $seen?->toIso8601String(),
-                        'inactive' => $seen === null || $seen->lessThan(now()->subMinutes($inactiveAfter)),
+                        'inactive' => $seen === null || $seen->lessThan($cutoff),
                     ];
                 })
                 ->sortByDesc('power')
@@ -201,14 +227,23 @@ class WarRosterService
             'members' => $members,
         ];
     }
-    private function openForSignup(Conflict $conflict): Conflict
+
+    /** Fast, lock-free check on the already-loaded conflict. Fails early before any transaction opens. */
+    private function assertSignupOpen(Conflict $conflict): void
     {
-        $c = Conflict::whereKey($conflict->id)->lockForUpdate()->firstOrFail();
-        if ($c->status === ConflictStatus::Resolved || now()->greaterThanOrEqualTo($c->starts_at)) {
+        if ($conflict->status === ConflictStatus::Resolved || now()->greaterThanOrEqualTo($conflict->starts_at)) {
             throw new GameRuleException('Sign-up is closed. The war has started.');
         }
+    }
 
-        return $c;
+    /** Take the per-war lock and re-check the state under it. Call inside a transaction only. */
+    private function lockOpenConflict(int $conflictId): void
+    {
+        $c = Conflict::whereKey($conflictId)->lockForUpdate()->first(['id', 'status', 'starts_at']);
+
+        if ($c === null || $c->status === ConflictStatus::Resolved || now()->greaterThanOrEqualTo($c->starts_at)) {
+            throw new GameRuleException('Sign-up is closed. The war has started.');
+        }
     }
 
     private function membership(Character $actor, Conflict $c): FactionMembership

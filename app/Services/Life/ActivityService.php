@@ -9,12 +9,26 @@ use App\Exceptions\GameRuleException;
 use App\Models\Life\Character;
 use App\Models\Life\Employment;
 use App\Models\Life\ScheduledActivity;
+use App\Services\Core\GameSettings;
 use Illuminate\Support\Facades\DB;
 
 /** Starts activities. Completion happens later in ActivityProcessor. */
 class ActivityService
 {
-    public function __construct(private readonly EnergyService $energy) {}
+    public function __construct(
+        private readonly EnergyService $energy,
+        private readonly GameSettings $settings,
+    ) {}
+
+    /** Training numbers, with admin overrides applied. Also used by the controller for the page. */
+    public function trainingConfig(): array
+    {
+        return [
+            'minutes' => max(1, (int) $this->settings->get('activities.training.minutes', 15)),
+            'energy_cost' => max(0, (int) $this->settings->get('activities.training.energy_cost', 10)),
+            'gain' => max(1, (int) $this->settings->get('activities.training.gain', 1)),
+        ];
+    }
 
     public function startShift(Character $character): ScheduledActivity
     {
@@ -56,12 +70,12 @@ class ActivityService
                 throw new GameRuleException('That stat is already at its maximum.');
             }
 
-            $cfg = config('ascendancy.activities.training');
-            $this->energy->spend($character, (int) $cfg['energy_cost']);
+            $cfg = $this->trainingConfig();
+            $this->energy->spend($character, $cfg['energy_cost']);
 
-            return $this->schedule($character, ActivityType::Training, (int) $cfg['minutes'], [
+            return $this->schedule($character, ActivityType::Training, $cfg['minutes'], [
                 'stat' => $stat,
-                'gain' => (int) $cfg['gain'],
+                'gain' => $cfg['gain'],
             ]);
         });
     }

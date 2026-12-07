@@ -25,7 +25,12 @@ return [
     'energy' => [
         'max' => 100,
         'regen_interval_seconds' => 180, // +1 energy every 3 minutes
+                    // Training
+        'activities.training.minutes' => ['label' => 'Training time (minutes)', 'group' => 'Training', 'type' => 'int', 'min' => 1, 'max' => 1440],
+        'activities.training.energy_cost' => ['label' => 'Training energy cost', 'group' => 'Training', 'type' => 'int', 'min' => 0, 'max' => 100],
+        'activities.training.gain' => ['label' => 'Stat gain per training', 'group' => 'Training', 'type' => 'int', 'min' => 1, 'max' => 10],
     ],
+    
 
     'inventory' => [
         'character_slots' => 20, // distinct item types a character can carry

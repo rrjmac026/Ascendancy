@@ -13,17 +13,15 @@ use App\Models\Organizations\Faction;
 use App\Models\Organizations\FactionMembership;
 use App\Models\Organizations\FactionRank;
 use App\Models\World\District;
+use App\Services\Conflict\ConflictProcessor;
 use App\Services\Conflict\ConflictService;
+use App\Services\Conflict\DistrictIncomeService;
+use App\Services\Conflict\WarRosterService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Models\Conflict\ConflictEvent;
-use App\Services\Conflict\DistrictIncomeService;
-use App\Services\Conflict\ConflictProcessor;
-use App\Services\Core\GameSettings;
-use App\Services\Conflict\WarRosterService;
-
 
 class ConflictController extends Controller
 {
@@ -139,34 +137,43 @@ class ConflictController extends Controller
 
     public function show(Request $request, Conflict $conflict, ConflictProcessor $processor, WarRosterService $roster): Response
     {
-        // Move the war forward right now, so the snapshot/resolve doesn't wait for the scheduler.
-        if ($conflict->status !== ConflictStatus::Resolved) {
-            $processor->process($conflict->id);
-            $conflict->refresh();
+        $character = $request->user()->character;
+
+        // Only advance the war when it can actually change state, and at most once
+        // every 2s per conflict, so many viewers/pollers don't stack up on the same lock.
+        // (Before starts_at the processor does nothing; the scheduler remains the backstop.)
+        if ($conflict->status !== ConflictStatus::Resolved && $conflict->phase() !== 'preparation') {
+            if (Cache::add("conflict-tick:{$conflict->id}", 1, 2)) {
+                $processor->process($conflict->id);
+                $conflict->refresh();
+            }
         }
 
-        $character = $request->user()->character;
         $conflict->load(['attacker:id,name,slug', 'defender:id,name,slug', 'district:id,name', 'winner:id,name']);
         $phase = $conflict->phase();
-
-        $rows = ConflictContribution::with(['character:id,name', 'faction:id,name'])
-            ->where('conflict_id', $conflict->id)
-            ->where('in_roster', true)
-            ->orderByDesc('points')
-            ->get();
 
         // Odds are public once the war has started (power is snapshotted by then).
         // The rosters themselves stay hidden until it's over.
         $odds = null;
         if ($phase !== 'preparation') {
-            $a = $rows->where('faction_id', $conflict->attacker_faction_id);
-            $d = $rows->where('faction_id', $conflict->defender_faction_id);
+            $sums = ConflictContribution::query()
+                ->where('conflict_id', $conflict->id)
+                ->where('in_roster', true)
+                ->selectRaw('faction_id, COUNT(*) as fighters, COALESCE(SUM(points), 0) as power')
+                ->groupBy('faction_id')
+                ->get()
+                ->keyBy('faction_id');
+
+            $a = $sums->get($conflict->attacker_faction_id);
+            $d = $sums->get($conflict->defender_faction_id);
+            $aCount = (int) ($a->fighters ?? 0);
+            $dCount = (int) ($d->fighters ?? 0);
 
             $chance = match (true) {
-                $a->isEmpty() && $d->isEmpty() => null,
-                $a->isEmpty() => 0.0,
-                $d->isEmpty() => 100.0,
-                default => $roster->attackerChance((int) $a->sum('points'), (int) $d->sum('points')),
+                $aCount === 0 && $dCount === 0 => null,
+                $aCount === 0 => 0.0,
+                $dCount === 0 => 100.0,
+                default => $roster->attackerChance((int) $a->power, (int) $d->power),
             };
 
             $odds = $chance === null ? null : [
@@ -175,23 +182,30 @@ class ConflictController extends Controller
             ];
         }
 
-        $panel = $roster->panel($character, $conflict);
-
-        return Inertia::render('conflicts/show', [
-            'conflict' => $this->detail($conflict),
-            'roster' => $panel,
-            'odds' => $odds,
-            'contributors' => $phase === 'resolved'
-                ? $rows->take(10)->map(fn (ConflictContribution $c) => [
+        $contributors = [];
+        if ($phase === 'resolved') {
+            $contributors = ConflictContribution::with(['character:id,name', 'faction:id,name'])
+                ->where('conflict_id', $conflict->id)
+                ->where('in_roster', true)
+                ->orderByDesc('points')
+                ->limit(10)
+                ->get()
+                ->map(fn (ConflictContribution $c) => [
                     'character_name' => $c->character->name,
                     'faction_name' => $c->faction->name,
                     'points' => $c->points,
                     'is_me' => $c->character_id === $character->id,
-                ])->values()
-                : [],
+                ])
+                ->values();
+        }
+
+        return Inertia::render('conflicts/show', [
+            'conflict' => $this->detail($conflict),
+            'roster' => $roster->panel($character, $conflict),
+            'odds' => $odds,
+            'contributors' => $contributors,
         ]);
     }
-
 
     public function join(Request $request, Conflict $conflict, WarRosterService $roster): RedirectResponse
     {
@@ -218,7 +232,6 @@ class ConflictController extends Controller
 
         return back()->with('status', $data['benched'] ? 'Member benched.' : 'Member back on the roster.');
     }
-
 
     private function detail(Conflict $conflict): array
     {

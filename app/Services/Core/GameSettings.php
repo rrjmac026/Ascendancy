@@ -64,6 +64,10 @@ class GameSettings
             // Energy
             'energy.max' => ['label' => 'Max energy', 'group' => 'Energy', 'type' => 'int', 'min' => 1, 'max' => 1000],
             'energy.regen_interval_seconds' => ['label' => 'Seconds per +1 energy', 'group' => 'Energy', 'type' => 'int', 'min' => 10, 'max' => 3600],
+            // Training
+            'activities.training.minutes' => ['label' => 'Training time (minutes)', 'group' => 'Training', 'type' => 'int', 'min' => 1, 'max' => 1440],
+            'activities.training.energy_cost' => ['label' => 'Training energy cost', 'group' => 'Training', 'type' => 'int', 'min' => 0, 'max' => 100],
+            'activities.training.gain' => ['label' => 'Stat gain per training', 'group' => 'Training', 'type' => 'int', 'min' => 1, 'max' => 10],
 
             'crime.bail_per_minute' => ['label' => 'Bail per remaining minute', 'group' => 'Crime', 'type' => 'int', 'min' => 0, 'max' => 1_000_000, 'hint' => 'minor units (1000 = 10.00 ASD)'],
         ] + self::crimeDefinitions();

@@ -16,7 +16,7 @@ use Inertia\Response;
 
 class ActivityController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, ActivityService $service): Response
     {
         $character = $request->user()->character()->with('stats')->firstOrFail();
 
@@ -44,10 +44,7 @@ class ActivityController extends Controller
                 'shift_minutes' => $employment->position->shift_minutes,
                 'energy_cost' => $employment->position->energy_cost,
             ] : null,
-            'training' => [
-                'minutes' => (int) config('ascendancy.activities.training.minutes'),
-                'energy_cost' => (int) config('ascendancy.activities.training.energy_cost'),
-                'gain' => (int) config('ascendancy.activities.training.gain'),
+            'training' => $service->trainingConfig() + [
                 'stat_cap' => (int) config('ascendancy.character.stat_cap'),
             ],
         ]);
