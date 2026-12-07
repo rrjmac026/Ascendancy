@@ -136,26 +136,6 @@ export type FactionKind = 'civilian' | 'government' | 'police' | 'gang' | 'busin
 /** How many cosmetic walkers to show per faction kind. */
 export type DotCounts = Partial<Record<FactionKind, number>>;
 
-/** Troops still travelling to a district, starting from the home of whoever sent them. */
-export type TroopMarch = {
-    side: 'attacker' | 'defender';
-    troops: number;
-    seconds_left: number;
-    total_seconds: number;
-    from_x: number | null;
-    from_y: number | null;
-};
-
-export type BattleEvent = {
-    id: number;
-    kind: 'battle' | 'fight' | 'down';
-    side: 'attacker' | 'defender' | null;
-    attacker_lost: number;
-    defender_lost: number;
-    character_name: string | null;
-};
-
-export type ConflictFeedItem = BattleEvent & { created_at: string };
 
 export type ActiveConflict = {
     id: number;
@@ -163,10 +143,7 @@ export type ActiveConflict = {
     label?: string;
     attacker_name: string;
     defender_name: string;
-    attacker_troops: number;
-    defender_troops: number;
-    marches: TroopMarch[];
-    events?: BattleEvent[];
+    phase: 'preparation' | 'active' | 'ending' | 'resolved';
 };
 
 /** Factions (Phase 4). Money is in minor units. */
@@ -301,11 +278,8 @@ export type ConflictRow = {
     district: string;
     phase: 'preparation' | 'active' | 'ending' | 'resolved';
     seconds_left: number;
-    attacker_troops: number; // live on the ground; troops left standing once resolved
-    defender_troops: number;
-    attacker_score: number; // fight points, tie-breaker only
-    defender_score: number;
     winner_name: string | null;
+    upset: boolean;
 };
 
 export type ConflictDistrict = {
@@ -317,23 +291,47 @@ export type ConflictDistrict = {
 
 export type ConflictSummary = {
     outcome: 'attacker_victory' | 'defender_victory' | 'stalemate';
-    attacker_total: number;
-    defender_total: number;
-    attacker_combat: number;
-    defender_combat: number;
+    upset: boolean;
+    stake: number;
+    attacker_power: number;
+    defender_power: number;
+    attacker_roster: number;
+    defender_roster: number;
+    attacker_chance: number | null;
     attacker_influence: number;
     defender_influence: number;
-    attacker_troops_sent: number;
-    defender_troops_sent: number;
-    attacker_troops_left: number;
-    defender_troops_left: number;
-    troop_weight: number;
-    influence_divisor: number;
     influence_gain: number;
     influence_loss: number;
     top_character: string | null;
+    top_power: number | null;
     participants: number;
-    prize?: { plunder: number; faction: number; leader: number; members: number }; // minor units; missing on older wars
+    prize: { plunder: number; faction: number; leader: number; members: number };
+};
+
+export type ConflictOdds = { attacker: number; defender: number };
+
+export type RosterMember = {
+    character_id: number;
+    name: string;
+    status: 'in' | 'benched' | 'none';
+    power: number;
+    eligible: boolean;
+    last_seen_at: string | null;
+    inactive: boolean;
+};
+
+export type ConflictRoster = {
+    side: 'attacker' | 'defender' | null;
+    is_leader?: boolean;
+    eligible?: boolean;
+    status?: 'in' | 'benched' | 'none';
+    can_join?: boolean;
+    can_withdraw?: boolean;
+    my_power?: number;
+    roster_count?: number;
+    roster_max?: number;
+    total_power?: number | null;
+    members?: RosterMember[] | null;
 };
 
 export type ConflictDetail = {
@@ -341,32 +339,12 @@ export type ConflictDetail = {
     district: string;
     phase: 'preparation' | 'active' | 'ending' | 'resolved';
     seconds_left: number;
-    attacker: { slug: string; name: string; score: number; troops: number };
-    defender: { slug: string; name: string; score: number; troops: number };
+    attacker: { slug: string; name: string };
+    defender: { slug: string; name: string };
     winner_name: string | null;
     summary: ConflictSummary | null;
 };
 
-export type ConflictMe = {
-    side: 'attacker' | 'defender' | null;
-    can_fight: boolean;
-    energy_cost: number;
-    points: number;
-    actions: number;
-    hp: number | null;
-    max_hp: number | null;
-    down: boolean;
-};
-
-export type ConflictArmy = {
-    reserve: number;
-    can_send: boolean;
-    can_recruit: boolean;
-    troop_cost: number; // minor units per troop
-    max_recruit: number;
-    travel_seconds: number;
-    marching: { side: 'attacker' | 'defender'; troops: number; seconds_left: number }[];
-};
 
 export type ConflictContributor = {
     character_name: string;

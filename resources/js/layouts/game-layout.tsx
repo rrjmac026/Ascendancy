@@ -1,7 +1,8 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, type PropsWithChildren } from 'react';
 import Sidebar from '@/components/sidebar';
 import GameErrorBanner from '@/components/game-error-banner';
+
 
 type WarAlert = {
     id: number;
@@ -10,6 +11,9 @@ type WarAlert = {
     defender: string;
     district: string;
     phase: 'preparation' | 'active' | 'ending' | 'resolved';
+    my_status: 'none' | 'in' | 'benched';
+    can_join: boolean;
+    seconds_left: number;
 };
 
 type SharedProps = {
@@ -53,17 +57,25 @@ export default function GameLayout({ title, children }: Props) {
 
                     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
                         {war_alert && !url.startsWith(`/conflicts/${war_alert.id}`) && (
-                            <Link
-                                href={`/conflicts/${war_alert.id}`}
-                                className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-600/60 bg-red-950/80 px-4 py-3 text-sm text-red-200 hover:border-red-400"
-                            >
-                                <span>
+                            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-600/60 bg-red-950/80 px-4 py-3 text-sm text-red-200">
+                                <Link href={`/conflicts/${war_alert.id}`} className="min-w-0 flex-1 hover:text-red-100">
                                     {war_alert.role === 'defender'
                                         ? `⚠ ${war_alert.attacker} declared war on your faction over ${war_alert.district}.`
                                         : `⚔ Your war against ${war_alert.defender} over ${war_alert.district} is on.`}
-                                </span>
-                                <span className="font-semibold text-red-100">{WAR_PHASE[war_alert.phase]} · open →</span>
-                            </Link>
+                                    <span className="ml-2 font-semibold">{WAR_PHASE[war_alert.phase]} · open →</span>
+                                </Link>
+                                {war_alert.can_join && (
+                                    <button
+                                        type="button"
+                                        onClick={() => router.post(`/conflicts/${war_alert.id}/join`, {}, { preserveScroll: true })}
+                                        className="rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:brightness-110"
+                                    >
+                                        Join the war
+                                    </button>
+                                )}
+                                {war_alert.my_status === 'in' && <span className="text-xs font-semibold text-emerald-300">✔ You're on the roster</span>}
+                                {war_alert.my_status === 'benched' && <span className="text-xs font-semibold text-amber-300">Benched</span>}
+                            </div>
                         )}
                         {flash?.status && (
                             <div role="status" className="mb-6 rounded-xl border border-emerald-600/60 bg-emerald-950/80 px-4 py-3 text-sm text-emerald-200">

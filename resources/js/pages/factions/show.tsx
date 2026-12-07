@@ -26,7 +26,6 @@ type Props = {
     record: FactionRecord;
     recent_wars: FactionRecentWar[];
     districts_held: FactionDistrictHeld[];
-    reserve: number | null;
     war_stake: { current: number; min: number; max: number; can_set: boolean } | null;
 };
 
@@ -180,7 +179,7 @@ function TreasuryLog({ log }: { log: TreasuryEntry[] }) {
 
 type Tab = 'overview' | 'members' | 'treasury';
 
-export default function FactionShow({ faction, members, applications, treasury, treasury_log, me, in_other_faction, record, recent_wars, districts_held, reserve, war_stake }: Props) {
+export default function FactionShow({ faction, members, applications, treasury, treasury_log, me, in_other_faction, record, recent_wars, districts_held, war_stake }: Props) {
     const [tab, setTab] = useState<Tab>('overview');
 
     const isMember = me.status === 'active';
@@ -440,13 +439,6 @@ export default function FactionShow({ faction, members, applications, treasury, 
                                     ))}
                                     {leaders.length + officers.length === 0 && <li className="text-sm text-slate-500">No leadership listed.</li>}
                                 </ul>
-
-                                {reserve !== null && (
-                                    <p className="mt-4 border-t border-white/10 pt-3 text-sm">
-                                        🪖 Troop reserve: <span className="font-mono font-bold text-amber-400">{reserve}</span>
-                                        <span className="ml-2 text-xs text-slate-500">only members can see this</span>
-                                    </p>
-                                )}
                             </div>
                         </div>
                     </div>

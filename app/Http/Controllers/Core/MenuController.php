@@ -6,18 +6,16 @@ use App\Enums\Conflict\ConflictStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CharacterResource;
 use App\Http\Resources\WalletResource;
-use App\Models\Conflict\Conflict;
-use App\Models\Conflict\TroopMovement;
 use App\Models\World\District;
 use App\Models\World\Location;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Models\Conflict\ConflictEvent;
 use App\Models\Conflict\DistrictInfluence;
 use App\Models\Organizations\Faction;
 use App\Models\Organizations\FactionMembership;
+use App\Models\Conflict\Conflict;
 
 /** The town-map menu. Same props as the dashboard, plus map data. */
 class MenuController extends Controller
@@ -143,53 +141,25 @@ class MenuController extends Controller
         ]);
     }
 
-        /**
-     * Open wars in this city. Each march starts at the home of the character who sent the troops.
+    /**
+     * Open wars in this city, for the map rings and labels.
      *
      * @return \Illuminate\Support\Collection<int, array<string, mixed>>
      */
     private function conflicts(int $cityId)
     {
         return Conflict::query()
-            ->with(['district:id,slug', 'attacker:id,name', 'defender:id,name', 'movements.sentBy.home'])
+            ->with(['district:id,slug', 'attacker:id,name', 'defender:id,name'])
             ->where('status', '!=', ConflictStatus::Resolved->value)
             ->whereHas('district', fn ($q) => $q->where('city_id', $cityId))
             ->get()
             ->map(fn (Conflict $c) => [
                 'id' => $c->id,
                 'district_slug' => $c->district->slug,
-                'label' => $c->phase() === 'preparation' ? 'Tension' : 'War',
+                'label' => $c->phase() === 'preparation' ? 'Sign-up' : 'War',
                 'attacker_name' => $c->attacker->name,
                 'defender_name' => $c->defender->name,
-                'attacker_troops' => $c->attacker_troops,
-                'defender_troops' => $c->defender_troops,
-                'marches' => $c->movements
-                    ->filter(fn (TroopMovement $m) => $m->arrived_at === null)
-                    ->map(fn (TroopMovement $m) => [
-                        'side' => $m->faction_id === $c->attacker_faction_id ? 'attacker' : 'defender',
-                        'troops' => $m->troops,
-                        'seconds_left' => max(0, (int) ceil(now()->diffInSeconds($m->arrives_at, false))),
-                        'total_seconds' => max(1, (int) $m->created_at->diffInSeconds($m->arrives_at)),
-                        'from_x' => $m->sentBy?->home?->map_x,
-                        'from_y' => $m->sentBy?->home?->map_y,
-                    ])
-                    ->values(),
-                // Latest fights and battle rounds; the map turns new ones into floating popups.
-                'events' => ConflictEvent::with('character:id,name')
-                    ->where('conflict_id', $c->id)
-                    ->orderByDesc('id')
-                    ->limit(8)
-                    ->get()
-                    ->reverse()
-                    ->map(fn (ConflictEvent $e) => [
-                        'id' => $e->id,
-                        'kind' => $e->kind,
-                        'side' => $e->side,
-                        'attacker_lost' => $e->attacker_lost,
-                        'defender_lost' => $e->defender_lost,
-                        'character_name' => $e->character?->name,
-                    ])
-                    ->values(),
+                'phase' => $c->phase(),
             ])
             ->values();
     }

@@ -19,7 +19,6 @@ use App\Http\Controllers\Business\BusinessController;
 use App\Http\Controllers\Business\MarketController;
 use App\Http\Controllers\Business\StorefrontController;
 use App\Http\Controllers\Conflict\ConflictController;
-use App\Http\Controllers\Conflict\ArmyController;
 use App\Http\Controllers\Life\HomeController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Justice\CrimeController;
@@ -185,16 +184,12 @@ Route::middleware('auth')->group(function () {
             ->middleware('throttle:5,1')
             ->name('conflicts.store');
         Route::get('/conflicts/{conflict}', [ConflictController::class, 'show'])->name('conflicts.show');
-        Route::get('/conflicts/{conflict}/battle', [ConflictController::class, 'battle'])->name('conflicts.battle');
-        Route::post('/conflicts/{conflict}/fight', [ConflictController::class, 'fight'])
-            ->middleware('throttle:30,1')
-            ->name('conflicts.fight');
 
-        Route::post('/army/recruit', [ArmyController::class, 'recruit'])->middleware('throttle:20,1')->name('army.recruit');
-        Route::post('/conflicts/{conflict}/troops', [ArmyController::class, 'send'])->middleware('throttle:30,1')->name('conflicts.troops');
-        Route::post('/conflicts/{conflict}/recall', [ArmyController::class, 'recall'])->middleware('throttle:30,1')->name('conflicts.recall');
         Route::get('/crime', [CrimeController::class, 'index'])->name('crime.index');
         Route::post('/crime/attempt', [CrimeController::class, 'attempt'])->middleware('throttle:30,1')->name('crime.attempt');
         Route::post('/crime/bail', [CrimeController::class, 'bail'])->middleware('throttle:10,1')->name('crime.bail');
+        Route::post('/conflicts/{conflict}/join', [ConflictController::class, 'join'])->middleware('throttle:20,1')->name('conflicts.join');
+        Route::post('/conflicts/{conflict}/withdraw', [ConflictController::class, 'withdraw'])->middleware('throttle:20,1')->name('conflicts.withdraw');
+        Route::post('/conflicts/{conflict}/roster', [ConflictController::class, 'bench'])->middleware('throttle:60,1')->name('conflicts.roster');
     });
 });

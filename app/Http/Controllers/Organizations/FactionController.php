@@ -20,7 +20,6 @@ use Inertia\Response;
 use App\Enums\Conflict\ConflictStatus;
 use App\Models\Conflict\Conflict;
 use App\Models\Conflict\DistrictInfluence;
-use App\Services\Conflict\ArmyService;
 use App\Services\Conflict\DistrictIncomeService;
 use App\Services\Conflict\ConflictService;
 
@@ -79,7 +78,7 @@ class FactionController extends Controller
         return redirect()->route('factions.show', $faction)->with('status', "{$faction->name} founded.");
     }
 
-    public function show(Request $request, Faction $faction, DistrictIncomeService $income, ArmyService $army, ConflictService $conflicts): Response
+   public function show(Request $request, Faction $faction, DistrictIncomeService $income, ConflictService $conflicts): Response
     {
         $character = $request->user()->character;
         $faction->load('founder:id,name');
@@ -143,7 +142,6 @@ class FactionController extends Controller
             'recent_wars' => $war['recent'],
             'districts_held' => $this->districtsHeld($faction, $income),
             // Members only: rivals must not be able to scout your army.
-            'reserve' => $isActive ? $army->reserve($faction->id) : null,
             'applications' => $applications,
             // Only members see the treasury and its log.
             'treasury' => $isActive ? ['balance' => (int) $faction->treasury()->value('balance')] : null,

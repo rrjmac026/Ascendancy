@@ -7,6 +7,7 @@ use Inertia\Middleware;
 use App\Enums\Conflict\ConflictStatus;
 use App\Models\Conflict\Conflict;
 use App\Models\Organizations\FactionMembership;
+use App\Models\Conflict\ConflictContribution;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -77,13 +78,23 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
+        $mine = ConflictContribution::where('conflict_id', $conflict->id)
+            ->where('character_id', $character->id)
+            ->first();
+
+        $eligible = $membership->joined_at === null || ! $membership->joined_at->greaterThan($conflict->created_at);
+        $phase = $conflict->phase();
+
         return [
             'id' => $conflict->id,
             'role' => $conflict->defender_faction_id === $membership->faction_id ? 'defender' : 'attacker',
             'attacker' => $conflict->attacker->name,
             'defender' => $conflict->defender->name,
             'district' => $conflict->district->name,
-            'phase' => $conflict->phase(),
+            'phase' => $phase,
+            'my_status' => $mine === null ? 'none' : ($mine->in_roster ? 'in' : 'benched'),
+            'can_join' => $phase === 'preparation' && $eligible && $mine === null,
+            'seconds_left' => $conflict->secondsLeft(),
         ];
     }
 }

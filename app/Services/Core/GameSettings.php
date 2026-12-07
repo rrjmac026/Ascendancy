@@ -44,6 +44,11 @@ class GameSettings
             'conflict.prize_leader_percent' => ['label' => 'War prize: leader share (%)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 100, 'hint' => 'members get the rest'],
             'conflict.stake_min' => ['label' => 'War stake: minimum', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units'],
             'conflict.stake_max' => ['label' => 'War stake: maximum', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 1_000_000_000, 'hint' => 'minor units'],
+            'conflict.roster_max' => ['label' => 'Max fighters per side', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 100],
+            'conflict.power_exponent' => ['label' => 'Power sharpness', 'group' => 'Conflicts', 'type' => 'float', 'min' => 1, 'max' => 4, 'hint' => '1 = proportional odds, higher = stronger side wins more often'],
+            'conflict.chance_min' => ['label' => 'Underdog min win chance (%)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 0, 'max' => 50],
+            'conflict.chance_max' => ['label' => 'Favorite max win chance (%)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 50, 'max' => 100],
+            'conflict.inactive_after_minutes' => ['label' => 'Inactive after (minutes)', 'group' => 'Conflicts', 'type' => 'int', 'min' => 1, 'max' => 10080, 'hint' => 'leader sees members as inactive after this long offline'],
             // District income
             'district_income.base' => ['label' => 'Base hourly income', 'group' => 'District income', 'type' => 'int', 'min' => 0, 'max' => 100_000_000, 'hint' => 'minor units per hour'],
             'district_income.per_point' => ['label' => 'Income per influence point', 'group' => 'District income', 'type' => 'int', 'min' => 0, 'max' => 1_000_000, 'hint' => 'minor units'],

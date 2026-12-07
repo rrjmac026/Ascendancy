@@ -28,6 +28,7 @@ class Character extends Model
             'status' => CharacterStatus::class,
             'energy' => 'integer',
             'energy_updated_at' => 'datetime',
+            'last_seen_at' => 'datetime',
         ];
     }
 

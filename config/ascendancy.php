@@ -60,29 +60,13 @@ return [
         'active_minutes' => 5,          // length of the fighting phase
         'cooldown_minutes' => 60,         // between declarations by the same faction
         'min_members' => 1,              // active members needed to declare (raise for live play)
-        'action_energy_cost' => 10,      // energy per war action
         'influence_gain' => 100,         // district influence the winner gains
         'influence_loss' => 50,          // district influence the loser loses
-        'influence_weight_divisor' => 4, // existing influence counts for 1/4 in the final tally
         'process_batch_limit' => 100,
         'max_attempts' => 5,
 
         // Troops (map war)
-        'troop_cost' => 5_000,           // minor units per troop (50.00 ASD), burned from the faction treasury
-        'troop_max_recruit' => 100,      // troops per recruit action
-        'troop_travel_seconds' => 60,    // time for troops to reach the district
-        'troop_weight' => 3,             // each surviving troop adds this much to the final tally
-        'fight_kill_divisor' => 5,       // each war action kills (points / this) enemy troops        
         'shield_minutes' => 60,           // after a war ends, the winner can't be attacked for this long/ Testing phase
-        'troop_casualty_rate' => 0.06,   // share of a side's troops killed per battle tick (randomised 70-130%)
-        'tick_seconds' => 10,            // one battle round every 10 seconds, so dots keep dying
-        'max_catchup_ticks' => 120,
-
-        // Player HP (per war)
-        'hp_base' => 50,                 // starting HP in a war
-        'hp_per_endurance' => 5,         // extra HP per endurance point
-        'player_troop_damage' => 0.05,   // damage to each enemy player, per enemy troop on the ground, per battle tick
-        'player_hit_divisor' => 3,       // a Fight hit hurts one random enemy player for (fight points / this)
 
         // War prize (paid when a war resolves). Members get whatever is left after faction + leader.
         'plunder_percent' => 10,         // % of the loser's treasury the winner takes
@@ -92,6 +76,15 @@ return [
 
         'stake_min' => 0,
         'stake_max' => 5_000_000,
+
+        // Roster war (replaces troops)
+        'roster_max' => 10,          // fighters per side
+        'power_exponent' => 1.5,     // higher = the stronger side wins more often
+        'chance_min' => 5,           // % floor for the underdog
+        'chance_max' => 95,
+        'power_weights' => ['strength' => 3, 'dexterity' => 2, 'endurance' => 2],
+
+        'inactive_after_minutes' => 60, // no activity for this long = shown as inactive to the leader
     ],
 
     'district_income' => [

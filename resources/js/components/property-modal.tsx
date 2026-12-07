@@ -152,16 +152,16 @@ export default function PropertyModal({ location: l, me, district, war, onWatch,
                                         style={{ borderColor: color!, color: color! }}
                                     >
                                         {isMyFaction ? 'Open my faction' : 'View faction'}
-                                        {war && onWatch && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onWatch(war)}
-                                                className="rounded-lg border border-red-500/60 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/10"
-                                            >
-                                                🎥 Watch war
-                                            </button>
-                                        )}
                                     </Link>
+                                    {war && onWatch && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onWatch(war)}
+                                            className="rounded-lg border border-red-500/60 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/10"
+                                        >
+                                            ⚔ Open war
+                                        </button>
+                                    )}
                                     {canApply && (
                                         <button
                                             type="button"

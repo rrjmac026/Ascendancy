@@ -72,15 +72,6 @@ const KINDS: Record<FactionKind, { label: string; color: string; clip?: string }
 
 type Point = [number, number];
 
-// Road routes as percent of the CENTER tile, matching center.jpg. Shifted into world coordinates below.
-const CENTER_ROADS: Point[][] = [
-    [[0, 23], [100, 23]], // main road, top
-    [[38, 23], [38, 100]], // left-center vertical road
-    [[79, 23], [79, 85]], // right vertical road
-    [[11, 27], [11, 68]], // far-left vertical road
-    [[38, 56.5], [79, 56.5]], // road below the plaza
-    [[49.7, 0], [49.7, 23]], // top vertical road
-];
 
 // Road routes in world coordinates (0..300), following the main roads of the world map.
 const PATHS: Point[][] = [
@@ -199,155 +190,6 @@ function Legend({ counts }: { counts: DotCounts }) {
     );
 }
 
-/* ---------- war: troops marching to a district ---------- */
-
-const clamp = (n: number) => Math.min(WORLD - 2, Math.max(2, n));
-
-/**
- * Marching troops walk from the home of whoever sent them to the district.
- * If the sender has no known home, they come in from the edge of the district instead.
- */
-function Marches({ conflicts, districts }: { conflicts: ActiveConflict[]; districts: MapDistrict[] }) {
-    const base = useRef(Date.now());
-    const [, setTick] = useState(0);
-
-    // New numbers from the server: restart the local clock.
-    useEffect(() => {
-        base.current = Date.now();
-    }, [conflicts]);
-
-    useEffect(() => {
-        const id = setInterval(() => setTick((t) => t + 1), 1000);
-        return () => clearInterval(id);
-    }, []);
-
-    const elapsed = (Date.now() - base.current) / 1000;
-
-    const items = conflicts.flatMap((c) => {
-        const d = districts.find((x) => x.slug === c.district_slug);
-        if (!d || d.map_x == null || d.map_y == null) return [];
-        const r = d.map_radius ?? 8;
-        const cx = d.map_x;
-        const cy = d.map_y;
-
-        return c.marches.flatMap((m, i) => {
-            const left = Math.max(0, m.seconds_left - elapsed);
-            if (left <= 0) return [];
-
-            const dir = m.side === 'attacker' ? -1 : 1;
-            const sx = m.from_x ?? clamp(cx + dir * r * 2.6);
-            const sy = m.from_y ?? clamp(cy + dir * r * 1.5 * (16 / 9));
-            const p = 1 - left / m.total_seconds;
-
-            return [{ key: `${c.id}-${i}`, side: m.side, troops: m.troops, sx, sy, cx, cy, x: sx + (cx - sx) * p, y: sy + (cy - sy) * p }];
-        });
-    });
-
-    return (
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-            {/* the route each group is taking */}
-            <svg className="absolute inset-0 size-full" viewBox={`0 0 ${WORLD} ${WORLD}`} preserveAspectRatio="none">
-                {items.map((m) => (
-                    <line
-                        key={m.key}
-                        x1={m.sx}
-                        y1={m.sy}
-                        x2={m.cx}
-                        y2={m.cy}
-                        stroke={m.side === 'attacker' ? '#ef4444' : '#0ea5e9'}
-                        strokeWidth={2}
-                        strokeDasharray="6 6"
-                        strokeOpacity={0.7}
-                        vectorEffect="non-scaling-stroke"
-                    />
-                ))}
-            </svg>
-
-            {items.map((m) => (
-                <span
-                    key={m.key}
-                    className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white px-2 py-0.5 text-xs font-bold text-white shadow-lg transition-[left,top] duration-1000 ease-linear ${
-                        m.side === 'attacker' ? 'bg-red-600' : 'bg-sky-600'
-                    }`}
-                    style={{ left: pct(m.x), top: pct(m.y) }}
-                >
-                    🪖 {m.troops}
-                </span>
-            ))}
-        </div>
-    );
-}
-
-/* ---------- war: floating fight / casualty popups ---------- */
-type Pop = { key: string; x: number; y: number; text: string; cls: string };
-
-/** New events since the last refresh float up over the district. Old ones are not replayed on page load. */
-function BattleFx({ conflicts, districts }: { conflicts: ActiveConflict[]; districts: MapDistrict[] }) {
-    const seen = useRef<Record<number, number>>({});
-    const [pops, setPops] = useState<Pop[]>([]);
-
-    useEffect(() => {
-        const fresh: Pop[] = [];
-
-        conflicts.forEach((c) => {
-            const events = c.events ?? [];
-            const top = events.reduce((m, e) => Math.max(m, e.id), 0);
-            const last = seen.current[c.id];
-            seen.current[c.id] = Math.max(top, last ?? 0);
-            if (last === undefined) return;
-
-            const d = districts.find((x) => x.slug === c.district_slug);
-            if (!d || d.map_x == null || d.map_y == null) return;
-            const cx = d.map_x;
-            const cy = d.map_y;
-            const r = d.map_radius ?? 8;
-
-            events
-                .filter((e) => e.id > last)
-                .forEach((e) => {
-                    if (e.attacker_lost > 0) fresh.push({ key: `${e.id}-a`, x: cx - r * 0.45, y: cy, text: `-${e.attacker_lost} 🪖`, cls: 'text-red-300' });
-                    if (e.defender_lost > 0) fresh.push({ key: `${e.id}-d`, x: cx + r * 0.45, y: cy, text: `-${e.defender_lost} 🪖`, cls: 'text-sky-300' });
-                    if (e.kind === 'fight' && e.character_name) {
-                        fresh.push({
-                            key: `${e.id}-f`,
-                            x: cx,
-                            y: cy - r,
-                            text: `⚔ ${e.character_name}`,
-                            cls: e.side === 'attacker' ? 'text-red-200' : 'text-sky-200',
-                        });
-                    }
-                    if (e.kind === 'down' && e.character_name) {
-                        fresh.push({
-                            key: `${e.id}-x`,
-                            x: cx,
-                            y: cy - r,
-                            text: `💀 ${e.character_name}`,
-                            cls: e.side === 'attacker' ? 'text-red-200' : 'text-sky-200',
-                        });
-                    }
-                });
-        });
-
-        if (fresh.length === 0) return;
-        setPops((p) => [...p, ...fresh]);
-        fresh.forEach((f) => setTimeout(() => setPops((p) => p.filter((x) => x.key !== f.key)), 3500));
-    }, [conflicts, districts]);
-
-    return (
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-            <style>{`@keyframes fx-rise{0%{opacity:0;transform:translate(-50%,0)}15%{opacity:1}100%{opacity:0;transform:translate(-50%,-56px)}}`}</style>
-            {pops.map((p) => (
-                <span
-                    key={p.key}
-                    className={`absolute whitespace-nowrap rounded-full bg-slate-950/85 px-2 py-0.5 text-sm font-bold shadow-lg ${p.cls}`}
-                    style={{ left: pct(p.x), top: pct(p.y), animation: 'fx-rise 3.5s ease-out forwards' }}
-                >
-                    {p.text}
-                </span>
-            ))}
-        </div>
-    );
-}
 
 /** Same faction name always gets the same color. */
 /** Same faction name always gets the same color. */
@@ -603,14 +445,10 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                             );
                         })}
 
-                    {warOn && <Marches conflicts={conflicts} districts={districts} />}
-                    {warOn && <BattleFx conflicts={conflicts} districts={districts} />}
-
                     {/* war labels: drawn last so no pin can hide them, and placed on the top edge of the ring */}
                     {conflicts.map((c) => {
                         const d = districts.find((x) => x.slug === c.district_slug);
                         if (!d || d.map_x == null || d.map_y == null || d.map_radius == null) return null;
-                        // The ring is a circle in pixels, so its vertical radius in world units is radius × 16/9.
                         const top = Math.min(WORLD - 6, Math.max(6, d.map_y - d.map_radius * (16 / 9)));
                         return (
                             <div
@@ -620,19 +458,19 @@ export default function TownMap({ pins = TOWN_PINS, phase, onPin, focus: focusPo
                             >
                                 <span className="rounded-full bg-red-600 px-3 py-0.5 text-sm font-bold text-white shadow-lg">⚔ {c.label ?? 'War'} · {d.name}</span>
                                 <span className="whitespace-nowrap rounded-full bg-slate-950/90 px-2 py-0.5 text-xs font-semibold text-white">
-                                    <span className="text-red-300">{c.attacker_name} 🪖{c.attacker_troops}</span>
+                                    <span className="text-red-300">{c.attacker_name}</span>
                                     <span className="mx-1 text-slate-500">vs</span>
-                                    {onWatch && (
-                                        <button
-                                            type="button"
-                                            onClick={() => onWatch(c)}
-                                            className="pointer-events-auto rounded-full border-2 border-amber-300 bg-amber-400 px-3 py-0.5 text-xs font-bold text-slate-950 shadow-lg hover:brightness-110"
-                                        >
-                                            🎥 Watch war
-                                        </button>
-                                    )}
-                                    <span className="text-sky-300">🪖{c.defender_troops} {c.defender_name}</span>
+                                    <span className="text-sky-300">{c.defender_name}</span>
                                 </span>
+                                {onWatch && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onWatch(c)}
+                                        className="pointer-events-auto rounded-full border-2 border-amber-300 bg-amber-400 px-3 py-0.5 text-xs font-bold text-slate-950 shadow-lg hover:brightness-110"
+                                    >
+                                        ⚔ Open war
+                                    </button>
+                                )}
                             </div>
                         );
                     })}

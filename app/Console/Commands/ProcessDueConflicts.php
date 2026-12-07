@@ -20,7 +20,7 @@ class ProcessDueConflicts extends Command
         // Open conflicts are processed every run: troops can land during preparation and battle rounds tick during fighting.
         $ids = Conflict::query()
             ->where('status', '!=', ConflictStatus::Resolved->value)
-            ->where('attempts', '<', (int) config('ascendancy.conflict.max_attempts'))
+            ->where('starts_at', '<=', now())
             ->orderBy('starts_at')
             ->limit($limit)
             ->pluck('id');

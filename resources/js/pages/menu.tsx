@@ -140,7 +140,7 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                     districts={districts}
                     dots={dots}
                     conflicts={active_conflicts}
-                    onWatch={(c) => go(`/conflicts/${c.id}/battle?scope=all`)}
+                    onWatch={(c) => go(`/conflicts/${c.id}?scope=all`)}
                     properties={properties}
                     onProperty={(l) => setSelected(l.slug)}
                     hideLegend={clear}
@@ -267,7 +267,7 @@ export default function Menu({ character, wallet, districts, locations, dots, ac
                         me={property_me}
                         district={districts.find((d) => d.slug === selectedLoc.district_slug)}
                         war={active_conflicts.find((c) => c.district_slug === selectedLoc.district_slug)}
-                        onWatch={(c) => go(`/conflicts/${c.id}/battle?scope=all`)}
+                        onWatch={(c) => go(`/conflicts/${c.id}?scope=all`)}
                         onClose={() => setSelected(null)}
                     />
                 )}

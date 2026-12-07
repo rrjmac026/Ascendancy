@@ -13,7 +13,6 @@ use App\Models\Organizations\Faction;
 use App\Models\Organizations\FactionMembership;
 use App\Models\Organizations\FactionRank;
 use App\Models\World\District;
-use App\Services\Conflict\ArmyService;
 use App\Services\Conflict\ConflictService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +22,7 @@ use App\Models\Conflict\ConflictEvent;
 use App\Services\Conflict\DistrictIncomeService;
 use App\Services\Conflict\ConflictProcessor;
 use App\Services\Core\GameSettings;
+use App\Services\Conflict\WarRosterService;
 
 
 class ConflictController extends Controller
@@ -137,9 +137,9 @@ class ConflictController extends Controller
         return redirect()->route('conflicts.show', $conflict)->with('status', 'Conflict declared. Prepare your forces.');
     }
 
-    public function show(Request $request, Conflict $conflict, ArmyService $army, ConflictProcessor $processor, GameSettings $settings): Response
+    public function show(Request $request, Conflict $conflict, ConflictProcessor $processor, WarRosterService $roster): Response
     {
-        // Move the war forward right now, so the fight is live without waiting for the scheduler.
+        // Move the war forward right now, so the snapshot/resolve doesn't wait for the scheduler.
         if ($conflict->status !== ConflictStatus::Resolved) {
             $processor->process($conflict->id);
             $conflict->refresh();
@@ -147,94 +147,79 @@ class ConflictController extends Controller
 
         $character = $request->user()->character;
         $conflict->load(['attacker:id,name,slug', 'defender:id,name,slug', 'district:id,name', 'winner:id,name']);
-
-        $membership = FactionMembership::where('character_id', $character->id)
-            ->where('status', FactionMembership::ACTIVE)
-            ->first();
-
-        $side = null;
-        if ($membership !== null) {
-            $side = match ($membership->faction_id) {
-                $conflict->attacker_faction_id => 'attacker',
-                $conflict->defender_faction_id => 'defender',
-                default => null,
-            };
-        }
-
-        $eligible = $side !== null
-            && ($membership->joined_at === null || ! $membership->joined_at->greaterThan($conflict->created_at));
         $phase = $conflict->phase();
 
-        $contributions = ConflictContribution::with(['character:id,name', 'faction:id,name'])
+        $rows = ConflictContribution::with(['character:id,name', 'faction:id,name'])
             ->where('conflict_id', $conflict->id)
+            ->where('in_roster', true)
             ->orderByDesc('points')
             ->get();
-        $own = $contributions->firstWhere('character_id', $character->id);
-        $down = $own !== null && $own->hp !== null && $own->hp <= 0;
+
+        // Odds are public once the war has started (power is snapshotted by then).
+        // The rosters themselves stay hidden until it's over.
+        $odds = null;
+        if ($phase !== 'preparation') {
+            $a = $rows->where('faction_id', $conflict->attacker_faction_id);
+            $d = $rows->where('faction_id', $conflict->defender_faction_id);
+
+            $chance = match (true) {
+                $a->isEmpty() && $d->isEmpty() => null,
+                $a->isEmpty() => 0.0,
+                $d->isEmpty() => 100.0,
+                default => $roster->attackerChance((int) $a->sum('points'), (int) $d->sum('points')),
+            };
+
+            $odds = $chance === null ? null : [
+                'attacker' => round($chance, 1),
+                'defender' => round(100 - $chance, 1),
+            ];
+        }
+
+        $panel = $roster->panel($character, $conflict);
 
         return Inertia::render('conflicts/show', [
             'conflict' => $this->detail($conflict),
-            'me' => [
-                'side' => $side,
-                'can_fight' => $eligible && $phase === 'active' && ! $down,
-                'hp' => $own?->hp,
-                'max_hp' => $own?->max_hp,
-                'down' => $down,
-                'energy_cost' => (int) $settings->get('conflict.action_energy_cost', 10),
-                'points' => (int) ($own?->points ?? 0),
-                'actions' => (int) ($own?->actions ?? 0),
-            ],
-            'army' => $army->panel($character, $conflict),
-            'contributors' => $contributions->take(10)->map(fn (ConflictContribution $c) => [
-                'character_name' => $c->character->name,
-                'faction_name' => $c->faction->name,
-                'points' => $c->points,
-                'actions' => $c->actions,
-                'is_me' => $c->character_id === $character->id,
-            ])->values(),
-            'feed' => $this->feed($conflict)
+            'roster' => $panel,
+            'odds' => $odds,
+            'contributors' => $phase === 'resolved'
+                ? $rows->take(10)->map(fn (ConflictContribution $c) => [
+                    'character_name' => $c->character->name,
+                    'faction_name' => $c->faction->name,
+                    'points' => $c->points,
+                    'is_me' => $c->character_id === $character->id,
+                ])->values()
+                : [],
         ]);
     }
 
-    public function fight(Request $request, Conflict $conflict, ConflictService $service): RedirectResponse
+
+    public function join(Request $request, Conflict $conflict, WarRosterService $roster): RedirectResponse
     {
-        $result = $service->fight($request->user()->character, $conflict);
+        $roster->join($request->user()->character, $conflict);
 
-        $msg = "You earned {$result['points']} points for your side.";
-        if ($result['kills'] > 0) {
-            $msg .= " Your attack took out {$result['kills']} enemy troops.";
-        }
-
-        return back()->with('status', $msg);
+        return back()->with('status', "You're on the roster.");
     }
 
-        public function battle(Request $request, Conflict $conflict, ConflictProcessor $processor): Response
+    public function withdraw(Request $request, Conflict $conflict, WarRosterService $roster): RedirectResponse
     {
-        if ($conflict->status !== ConflictStatus::Resolved) {
-            $processor->process($conflict->id);
-            $conflict->refresh();
-        }
+        $roster->withdraw($request->user()->character, $conflict);
 
-        $conflict->load(['attacker:id,name,slug', 'defender:id,name,slug', 'district:id,name', 'winner:id,name']);
+        return back()->with('status', 'You left the roster.');
+    }
 
-        $membership = FactionMembership::where('character_id', $request->user()->character->id)
-            ->where('status', FactionMembership::ACTIVE)
-            ->first();
-
-        $side = match ($membership?->faction_id) {
-            $conflict->attacker_faction_id => 'attacker',
-            $conflict->defender_faction_id => 'defender',
-            default => null,
-        };
-
-        return Inertia::render('conflicts/battle', [
-            'conflict' => $this->detail($conflict),
-            'feed' => $this->feed($conflict),
-            'my_side' => $side,
+    public function bench(Request $request, Conflict $conflict, WarRosterService $roster): RedirectResponse
+    {
+        $data = $request->validate([
+            'character_id' => ['required', 'integer'],
+            'benched' => ['required', 'boolean'],
         ]);
+
+        $roster->setBench($request->user()->character, $conflict, (int) $data['character_id'], (bool) $data['benched']);
+
+        return back()->with('status', $data['benched'] ? 'Member benched.' : 'Member back on the roster.');
     }
 
-    /** @return array<string, mixed> */
+
     private function detail(Conflict $conflict): array
     {
         return [
@@ -242,51 +227,15 @@ class ConflictController extends Controller
             'district' => $conflict->district->name,
             'phase' => $conflict->phase(),
             'seconds_left' => $conflict->secondsLeft(),
-            'attacker' => [
-                'slug' => $conflict->attacker->slug,
-                'name' => $conflict->attacker->name,
-                'score' => $conflict->attacker_score,
-                'troops' => $conflict->attacker_troops,
-            ],
-            'defender' => [
-                'slug' => $conflict->defender->slug,
-                'name' => $conflict->defender->name,
-                'score' => $conflict->defender_score,
-                'troops' => $conflict->defender_troops,
-            ],
+            'attacker' => ['slug' => $conflict->attacker->slug, 'name' => $conflict->attacker->name],
+            'defender' => ['slug' => $conflict->defender->slug, 'name' => $conflict->defender->name],
             'winner_name' => $conflict->winner?->name,
             'summary' => $conflict->summary,
         ];
     }
 
-    /** @return \Illuminate\Support\Collection<int, array<string, mixed>> */
-    private function feed(Conflict $conflict)
-    {
-        return ConflictEvent::with('character:id,name')
-            ->where('conflict_id', $conflict->id)
-            ->orderByDesc('id')
-            ->limit(15)
-            ->get()
-            ->map(fn (ConflictEvent $e) => [
-                'id' => $e->id,
-                'kind' => $e->kind,
-                'side' => $e->side,
-                'attacker_lost' => $e->attacker_lost,
-                'defender_lost' => $e->defender_lost,
-                'character_name' => $e->character?->name,
-                'created_at' => $e->created_at?->toIso8601String(),
-            ])
-            ->values();
-    }
-
-    /** @return array<string, mixed> */
     private function row(Conflict $c): array
     {
-        // After resolution the survivors go back to their reserves, so the live counters are 0.
-        // The summary keeps how many were left standing.
-        $resolved = $c->status === ConflictStatus::Resolved;
-        $summary = is_array($c->summary) ? $c->summary : [];
-
         return [
             'id' => $c->id,
             'attacker' => ['slug' => $c->attacker->slug, 'name' => $c->attacker->name],
@@ -294,11 +243,8 @@ class ConflictController extends Controller
             'district' => $c->district->name,
             'phase' => $c->phase(),
             'seconds_left' => $c->secondsLeft(),
-            'attacker_troops' => (int) ($resolved ? ($summary['attacker_troops_left'] ?? 0) : $c->attacker_troops),
-            'defender_troops' => (int) ($resolved ? ($summary['defender_troops_left'] ?? 0) : $c->defender_troops),
-            'attacker_score' => $c->attacker_score,
-            'defender_score' => $c->defender_score,
             'winner_name' => $c->winner?->name,
+            'upset' => (bool) ($c->summary['upset'] ?? false),
         ];
     }
 }

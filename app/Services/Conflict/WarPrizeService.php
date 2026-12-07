@@ -129,7 +129,9 @@ class WarPrizeService
             ->where('points', '>', 0)
             ->selectRaw('character_id, SUM(points) as pts')
             ->groupBy('character_id')
+            ->where('in_roster', true)
             ->get();
+            
 
         $totalPoints = (int) $fighters->sum('pts');
 

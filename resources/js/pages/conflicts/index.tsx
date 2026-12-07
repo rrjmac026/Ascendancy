@@ -58,9 +58,6 @@ function Stat({ icon, value, label }: { icon: string; value: string | number; la
 }
 
 function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
-    // Troops decide the war, so the bar and the big numbers are troops. Fight points are only the tie-breaker.
-    const total = c.attacker_troops + c.defender_troops;
-    const pct = total === 0 ? 50 : Math.round((c.attacker_troops / total) * 100);
     const done = c.phase === 'resolved';
     const live = c.phase === 'active';
 
@@ -82,37 +79,24 @@ function ConflictCard({ c, scope }: { c: ConflictRow; scope: 'mine' | 'all' }) {
                 </div>
 
                 <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                    <div className="min-w-0 text-right">
-                        <p className={`truncate text-lg font-bold ${done && c.winner_name === c.attacker.name ? 'text-amber-300' : 'text-red-300'}`}>
-                            {done && c.winner_name === c.attacker.name && '🏆 '}
-                            {c.attacker.name}
-                        </p>
-                        <p className="font-mono text-2xl font-bold">🪖 {c.attacker_troops}</p>
-                        <p className="text-[11px] text-slate-500">⚔ {c.attacker_score} pts</p>
-                    </div>
+                    <p className={`truncate text-right text-lg font-bold ${done && c.winner_name === c.attacker.name ? 'text-amber-300' : 'text-red-300'}`}>
+                        {done && c.winner_name === c.attacker.name && '🏆 '}
+                        {c.attacker.name}
+                    </p>
                     <span className="grid size-10 place-items-center rounded-full border border-white/15 bg-slate-950 text-xs font-black text-slate-400">VS</span>
-                    <div className="min-w-0">
-                        <p className={`truncate text-lg font-bold ${done && c.winner_name === c.defender.name ? 'text-amber-300' : 'text-sky-300'}`}>
-                            {c.defender.name}
-                            {done && c.winner_name === c.defender.name && ' 🏆'}
-                        </p>
-                        <p className="font-mono text-2xl font-bold">🪖 {c.defender_troops}</p>
-                        <p className="text-[11px] text-slate-500">⚔ {c.defender_score} pts</p>
-                    </div>
+                    <p className={`truncate text-lg font-bold ${done && c.winner_name === c.defender.name ? 'text-amber-300' : 'text-sky-300'}`}>
+                        {c.defender.name}
+                        {done && c.winner_name === c.defender.name && ' 🏆'}
+                    </p>
                 </div>
-
-                <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-sky-500/70">
-                    <div className="bg-red-500 transition-all" style={{ width: `${pct}%` }} />
-                </div>
-                <p className="mt-1.5 text-center text-[11px] text-slate-500">
-                    {done ? 'Troops left standing' : 'Troops on the ground'} · fight points only break ties
-                </p>
 
                 {done && (
-                    <p className="mt-2 text-center text-xs text-slate-400">
-                        {c.winner_name ? `${c.winner_name} took ${c.district}` : 'Stalemate: nobody fought.'}
+                    <p className="mt-3 text-center text-xs text-slate-400">
+                        {c.winner_name ? `${c.winner_name} took ${c.district}` : 'Stalemate: nobody showed up.'}
+                        {c.upset && <span className="ml-2 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">Upset!</span>}
                     </p>
                 )}
+                {c.phase === 'preparation' && <p className="mt-3 text-center text-xs text-slate-500">Sign-up is open. Join the roster.</p>}
             </Link>
         </li>
     );

@@ -5,17 +5,19 @@ use App\Enums\Economy\TransactionType;
 use App\Enums\Organizations\FactionType;
 use App\Exceptions\GameRuleException;
 use App\Models\Conflict\Conflict;
+use App\Models\Conflict\ConflictContribution;
 use App\Models\Conflict\DistrictInfluence;
-use App\Models\Conflict\FactionReserve;
-use App\Models\Conflict\TroopMovement;
 use App\Models\Life\Character;
 use App\Models\Organizations\Faction;
 use App\Models\User;
 use App\Models\World\District;
 use App\Models\World\Location;
-use App\Services\Conflict\ArmyService;
 use App\Services\Conflict\ConflictProcessor;
 use App\Services\Conflict\ConflictService;
+use App\Services\Conflict\WarPrizeService;
+use App\Services\Conflict\WarRosterService;
+use App\Services\Core\GameSettings;
+use App\Services\Core\OutboxService;
 use App\Services\Economy\TransferService;
 use App\Services\Economy\WalletService;
 use App\Services\Life\CharacterService;
@@ -27,7 +29,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function () {
     $this->seed([CurrencySeeder::class, WorldSeeder::class]);
 
-    // Fixed rules for the tests, whatever the live values are.
     config([
         'ascendancy.conflict.cooldown_minutes' => 0,
         'ascendancy.conflict.shield_minutes' => 0,
@@ -68,19 +69,46 @@ function warDeclare(Character $leader, Faction $attacker, Faction $defender, Dis
     return app(ConflictService::class)->declare($leader, $attacker, $defender, $d, 'k-'.uniqid());
 }
 
-/** Force a conflict into a state and run the real processor once. */
-function warFinish(Conflict $c, int $a, int $d, int $aSent, int $dSent, bool $timeUp = true): Conflict
+/** Put a fighter on the roster with a fixed (already snapshotted) power. */
+function warRoster(Conflict $c, Character $who, Faction $f, int $power): void
+{
+    ConflictContribution::create([
+        'conflict_id' => $c->id,
+        'faction_id' => $f->id,
+        'character_id' => $who->id,
+        'points' => $power,
+        'in_roster' => true,
+        'joined_at' => now(),
+    ]);
+}
+
+/** A processor whose dice roll is forced. */
+function warProcessor(bool $attackerWins): ConflictProcessor
+{
+    return new class(app(OutboxService::class), app(GameSettings::class), app(WarPrizeService::class), app(TransferService::class), app(WarRosterService::class), $attackerWins) extends ConflictProcessor
+    {
+        public function __construct($outbox, $settings, $prizes, $transfers, $roster, private bool $win)
+        {
+            parent::__construct($outbox, $settings, $prizes, $transfers, $roster);
+        }
+
+        protected function roll(float $chance): bool
+        {
+            return $this->win;
+        }
+    };
+}
+
+/** Mark the war as already started (so power is NOT re-snapshotted), time up, then resolve it. */
+function warFinish(Conflict $c, bool $attackerWins = true): Conflict
 {
     $c->update([
+        'status' => ConflictStatus::Active,
         'starts_at' => now()->subMinutes(10),
-        'ends_at' => $timeUp ? now()->subMinute() : now()->addMinutes(10),
-        'attacker_troops' => $a,
-        'defender_troops' => $d,
-        'attacker_troops_sent' => $aSent,
-        'defender_troops_sent' => $dSent,
+        'ends_at' => now()->subMinute(),
     ]);
 
-    app(ConflictProcessor::class)->process($c->id);
+    warProcessor($attackerWins)->process($c->id);
 
     return $c->fresh();
 }
@@ -127,18 +155,21 @@ it('only lets you attack a district the defender holds, or an unclaimed one', fu
     [, $b] = warFaction('Bravo');
     [, $c] = warFaction('Charlie');
     $district = warDistrict();
+    $other = warDistrict(1);
 
-    // Charlie holds the district, Bravo has nothing there.
-        DistrictInfluence::create(['district_id' => District::where('id', '!=', $district->id)->first()->id, 'faction_id' => $b->id, 'points' => 10]);
+    // Charlie holds the district. Bravo holds land somewhere else, but not here.
+    DistrictInfluence::create(['district_id' => $district->id, 'faction_id' => $c->id, 'points' => 10]);
+    DistrictInfluence::create(['district_id' => $other->id, 'faction_id' => $b->id, 'points' => 10]);
+
     expect(fn () => warDeclare($leader, $a, $b, $district))->toThrow(GameRuleException::class, 'has no influence');
 
     // Attacking the holder is fine.
     expect(warDeclare($leader, $a, $c, $district)->district_id)->toBe($district->id);
 
-    // An unclaimed district is fine too.
+    // A landless defender can be attacked anywhere.
     [$dLeader, $d] = warFaction('Delta');
     [, $e] = warFaction('Echo');
-    expect(warDeclare($dLeader, $d, $e, warDistrict(1))->status)->toBe(ConflictStatus::Preparation);
+    expect(warDeclare($dLeader, $d, $e, $other)->status)->toBe(ConflictStatus::Preparation);
 });
 
 it('protects a faction that just lost a war', function () {
@@ -149,105 +180,143 @@ it('protects a faction that just lost a war', function () {
     [$cLeader, $c] = warFaction('Charlie');
 
     $war = warDeclare($aLeader, $a, $b, warDistrict(0));
-    warFinish($war, 50, 0, 50, 0); // Alpha wins, Bravo loses
+    warRoster($war, $aLeader, $a, 50); // Bravo sends nobody, Alpha wins
+    warFinish($war);
 
     expect(fn () => warDeclare($cLeader, $c, $b, warDistrict(1)))->toThrow(GameRuleException::class, 'protected');
 });
 
 /* ---------- lifecycle ---------- */
 
-it('resolves by surviving troops, moves influence and returns survivors to the reserve', function () {
-    [$leader, $a] = warFaction('Alpha');
-    [, $b] = warFaction('Bravo');
+it('resolves with the forced roll, moves influence and records the summary', function () {
+    [$aLeader, $a] = warFaction('Alpha');
+    [$bLeader, $b] = warFaction('Bravo');
     $district = warDistrict();
 
-    $war = warFinish(warDeclare($leader, $a, $b, $district), 50, 0, 50, 0);
+    $war = warDeclare($aLeader, $a, $b, $district);
+    warRoster($war, $aLeader, $a, 50);
+    warRoster($war, $bLeader, $b, 50);
+
+    $war = warFinish($war, attackerWins: true);
 
     expect($war->status)->toBe(ConflictStatus::Resolved)
         ->and($war->winner_faction_id)->toBe($a->id)
         ->and($war->active_district_id)->toBeNull()
         ->and($war->summary['outcome'])->toBe('attacker_victory')
-        ->and($war->summary['attacker_troops_left'])->toBe(50)
+        ->and($war->summary['upset'])->toBeFalse()
+        ->and($war->summary['attacker_chance'])->toEqual(50)
         ->and(warInfluence($a, $district))->toBe(100)
-        ->and(warInfluence($b, $district))->toBe(0)
-        ->and(app(ArmyService::class)->reserve($a->id))->toBe(50);
+        ->and(warInfluence($b, $district))->toBe(0);
 });
 
-it('lets the defender win a dead tie', function () {
-    [$leader, $a] = warFaction('Alpha');
-    [, $b] = warFaction('Bravo');
+it('flags an underdog win as an upset', function () {
+    [$aLeader, $a] = warFaction('Alpha');
+    [$bLeader, $b] = warFaction('Bravo');
 
-    $war = warFinish(warDeclare($leader, $a, $b, warDistrict()), 20, 20, 20, 20);
+    $war = warDeclare($aLeader, $a, $b, warDistrict());
+    warRoster($war, $aLeader, $a, 10);
+    warRoster($war, $bLeader, $b, 90);
 
-    // Equal troops and equal fight points (0-0 is skipped by the random battle only if a side is empty, so use a lopsided check instead).
-    expect($war->status)->toBe(ConflictStatus::Resolved);
-})->skip('Both sides alive means random battle ticks. Covered by the 0 vs 0 test instead.');
+    $war = warFinish($war, attackerWins: true);
 
-it('is a stalemate when nobody sent troops or fought', function () {
+    expect($war->winner_faction_id)->toBe($a->id)
+        ->and($war->summary['upset'])->toBeTrue();
+});
+
+it('is not an upset when the favorite wins', function () {
+    [$aLeader, $a] = warFaction('Alpha');
+    [$bLeader, $b] = warFaction('Bravo');
+
+    $war = warDeclare($aLeader, $a, $b, warDistrict());
+    warRoster($war, $aLeader, $a, 10);
+    warRoster($war, $bLeader, $b, 90);
+
+    $war = warFinish($war, attackerWins: false);
+
+    expect($war->winner_faction_id)->toBe($b->id)
+        ->and($war->summary['upset'])->toBeFalse();
+});
+
+it('pays the plunder prize to the winning side', function () {
+    [$aLeader, $a] = warFaction('Alpha');
+    [$bLeader, $b] = warFaction('Bravo');
+
+    $war = warDeclare($aLeader, $a, $b, warDistrict());
+    warRoster($war, $aLeader, $a, 50);
+    warRoster($war, $bLeader, $b, 50);
+
+    $war = warFinish($war, attackerWins: true);
+
+    // 10% of Bravo's 1,000,000 treasury
+    expect($war->summary['prize']['plunder'])->toBe(100_000)
+        ->and((int) $b->treasury()->first()->balance)->toBe(900_000);
+});
+
+it('is a stalemate when nobody signed up', function () {
     [$leader, $a] = warFaction('Alpha');
     [, $b] = warFaction('Bravo');
     $district = warDistrict();
 
-    $war = warFinish(warDeclare($leader, $a, $b, $district), 0, 0, 0, 0);
+    $war = warFinish(warDeclare($leader, $a, $b, $district));
 
     expect($war->summary['outcome'])->toBe('stalemate')
         ->and($war->winner_faction_id)->toBeNull()
         ->and(warInfluence($a, $district))->toBe(0);
 });
 
-it('ends the war at once when both sides are down to zero troops', function () {
-    [$leader, $a] = warFaction('Alpha');
+it('gives the win to the only side that showed up, whatever the roll says', function () {
+    [$aLeader, $a] = warFaction('Alpha');
     [, $b] = warFaction('Bravo');
 
-    // The timer has NOT run out: only the instant-resolve rule can end it.
-    $war = warFinish(warDeclare($leader, $a, $b, warDistrict()), 0, 0, 10, 10, timeUp: false);
+    $war = warDeclare($aLeader, $a, $b, warDistrict());
+    warRoster($war, $aLeader, $a, 5);
 
-    expect($war->status)->toBe(ConflictStatus::Resolved)
-        ->and($war->winner_faction_id)->toBe($b->id); // tie: the defender wins
+    $war = warFinish($war, attackerWins: false); // roll would say defender, but it is never rolled
+
+    expect($war->winner_faction_id)->toBe($a->id);
+});
+
+it('ignores benched fighters', function () {
+    [$aLeader, $a] = warFaction('Alpha');
+    [$bLeader, $b] = warFaction('Bravo');
+
+    $war = warDeclare($aLeader, $a, $b, warDistrict());
+    warRoster($war, $aLeader, $a, 50);
+    ConflictContribution::where('conflict_id', $war->id)->update(['in_roster' => false]);
+    warRoster($war, $bLeader, $b, 5);
+
+    $war = warFinish($war, attackerWins: true);
+
+    expect($war->winner_faction_id)->toBe($b->id)
+        ->and($war->summary['attacker_roster'])->toBe(0);
 });
 
 it('never lets influence go past the cap', function () {
-    [$leader, $a] = warFaction('Alpha');
-    [, $b] = warFaction('Bravo');
+    [$aLeader, $a] = warFaction('Alpha');
+    [$bLeader, $b] = warFaction('Bravo');
     $district = warDistrict();
 
     DistrictInfluence::create(['district_id' => $district->id, 'faction_id' => $a->id, 'points' => 480]);
     DistrictInfluence::create(['district_id' => $district->id, 'faction_id' => $b->id, 'points' => 10]);
 
-    warFinish(warDeclare($leader, $a, $b, $district), 50, 0, 50, 0);
+    $war = warDeclare($aLeader, $a, $b, $district);
+    warRoster($war, $aLeader, $a, 50);
+    warRoster($war, $bLeader, $b, 50);
+    warFinish($war, attackerWins: true);
 
     expect(warInfluence($a, $district))->toBe(500)
         ->and(warInfluence($b, $district))->toBe(0);
 });
 
-/* ---------- troop recall ---------- */
+/* ---------- odds ---------- */
 
-it('recalls marching troops back to the reserve', function () {
-    [$leader, $a] = warFaction('Alpha');
-    [, $b] = warFaction('Bravo');
-    $war = warDeclare($leader, $a, $b, warDistrict());
+it('clamps the win chance to 5-95 and uses 50 when both sides are 0', function () {
+    $roster = app(WarRosterService::class);
 
-    FactionReserve::create(['faction_id' => $a->id, 'troops' => 20]);
-    $army = app(ArmyService::class);
-
-    $army->send($leader, $war, 20);
-    expect($army->reserve($a->id))->toBe(0)
-        ->and($war->fresh()->attacker_troops_sent)->toBe(20);
-
-    $back = $army->recall($leader, $war);
-
-    expect($back)->toBe(20)
-        ->and($army->reserve($a->id))->toBe(20)
-        ->and($war->fresh()->attacker_troops_sent)->toBe(0)
-        ->and(TroopMovement::where('conflict_id', $war->id)->count())->toBe(0);
-});
-
-it('refuses a recall when nothing is marching', function () {
-    [$leader, $a] = warFaction('Alpha');
-    [, $b] = warFaction('Bravo');
-    $war = warDeclare($leader, $a, $b, warDistrict());
-
-    expect(fn () => app(ArmyService::class)->recall($leader, $war))->toThrow(GameRuleException::class, 'no troops on the road');
+    expect($roster->attackerChance(0, 0))->toBe(50.0)
+        ->and($roster->attackerChance(10_000, 1))->toBe(95.0)
+        ->and($roster->attackerChance(1, 10_000))->toBe(5.0)
+        ->and($roster->attackerChance(100, 100))->toBe(50.0);
 });
 
 /* ---------- leaderboard win-rate math ---------- */
@@ -270,9 +339,9 @@ it('ranks factions by wins and computes win rate with stalemates in the denomina
         'resolved_at' => now()->subMinutes(50),
     ]);
 
-    $make($a, $b, $a);    // Alpha wins attacking
-    $make($b, $a, $a);    // Alpha wins defending
-    $make($a, $b, null);  // stalemate
+    $make($a, $b, $a);
+    $make($b, $a, $a);
+    $make($a, $b, null);
 
     $this->actingAs($aLeader->user)
         ->get('/factions?scope=all')
