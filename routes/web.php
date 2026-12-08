@@ -22,6 +22,7 @@ use App\Http\Controllers\Conflict\ConflictController;
 use App\Http\Controllers\Life\HomeController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Justice\CrimeController;
+use App\Http\Controllers\Admin\ActivityLogController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -52,6 +53,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/reset', [SettingsController::class, 'reset'])->name('admin.settings.reset');
         Route::get('/audit', [AdminController::class, 'audit'])->name('admin.audit');
         Route::get('/players', [AdminController::class, 'players'])->name('admin.players');
+        Route::get('/live', [AdminController::class, 'live'])->name('admin.live');
+        Route::get('/logs', [ActivityLogController::class, 'index'])->name('admin.logs');
     });
 
     // Everything below needs a character.

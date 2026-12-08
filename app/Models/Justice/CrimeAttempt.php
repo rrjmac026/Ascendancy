@@ -2,7 +2,9 @@
 
 namespace App\Models\Justice;
 
+use App\Models\Life\Character;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CrimeAttempt extends Model
 {
@@ -18,5 +20,10 @@ class CrimeAttempt extends Model
             'jail_minutes' => 'integer',
             'created_at' => 'datetime',
         ];
+    }
+
+    public function character(): BelongsTo
+    {
+        return $this->belongsTo(Character::class);
     }
 }
